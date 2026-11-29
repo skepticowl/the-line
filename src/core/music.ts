@@ -886,6 +886,8 @@ export class Music {
   /** Nostalgia mode's way to the bus: a filter, the crusher and another filter. */
   private crusher: AudioNode | null = null;
   private crushed = false;
+  /** The crusher has been asked for (it takes a moment to load). */
+  private crusherAsked = false;
   style: Style = STYLES[0];
   private bar = -1;
   /** The current run of the music goes through this, so it can be faded out when another starts. */
@@ -913,7 +915,18 @@ export class Music {
     this.synth.light = this.lightOn;
     this.newRun();
     this.route();
-    if (!ctx.audioWorklet) return;
+  }
+
+  /**
+   * The crusher is made the first time Nostalgia mode is on, never before. It runs on an
+   * AudioWorklet, and once there is one, all the sound is made on the worklet's thread: on an
+   * Android TV box (a Shield) that thread fell behind, and every sound buzzed and crackled
+   * from then on.
+   */
+  private makeCrusher() {
+    const ctx = this.ctx;
+    if (!ctx || this.crusherAsked || !ctx.audioWorklet) return;
+    this.crusherAsked = true;
     const url = URL.createObjectURL(new Blob([CRUSHER], { type: 'application/javascript' }));
     ctx.audioWorklet.addModule(url).then(() => {
       const filter = (hz: number) => {
@@ -933,6 +946,7 @@ export class Music {
   private route() {
     const { input, bus, crusher } = this;
     if (!input || !bus) return;
+    if (this.crushed && !crusher) this.makeCrusher();
     input.disconnect();
     input.connect(this.crushed && crusher ? crusher : bus);
   }

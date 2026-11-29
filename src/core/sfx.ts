@@ -9,6 +9,7 @@ import { LAYERS, MAX_LAYERS, Music, noteRand, type Meter } from './music';
 import { STYLES, styleById, type Style } from './styles';
 import { WHIP_CRACK_AT, WHIP_RATE } from './cues';
 import { AudioStrain } from './strain';
+import { tvApp } from './app';
 
 const SAMPLES = {
   appear: 'compare', vanish: 'sparisce', drag: 'colpisce', kill: 'snawave_sparisce',
@@ -27,6 +28,19 @@ const BEAT_AHEAD = 0.03, BEAT_AHEAD_MAX = 0.25;
 const BEAT_SLACK = 0.06;
 /** How fast the frame time it allows for comes back down after slow frames, each frame. */
 const FRAME_DECAY = 0.98;
+/**
+ * How far ahead a TV app's sound is made (s). Browsers make it 5 ms ahead by default, to answer
+ * a key at once; on an Android TV box (a Shield) that ran dry many times a second whenever the
+ * music was busy, and the sound cut out. 20 ms ahead it keeps up, and on a TV it can't be felt.
+ */
+const TV_LATENCY = 0.02;
+
+/** How long the sound has run dry so far (s), where the browser tells (Chrome's playbackStats). */
+function dryTime(ctx: AudioContext) {
+  const stats = (ctx as AudioContext & { playbackStats?: { underrunDuration?: number } }).playbackStats;
+  return stats?.underrunDuration ?? 0;
+}
+
 /** The fewest layers the music goes down to when the sound can't keep up: the beat and one more. */
 const STRAIN_MIN_LAYERS = 2;
 
@@ -39,6 +53,12 @@ const HUM_VOLUME = 0.3;
 const HUM_DRIVE = 1;
 /** The hum's reverb: how long it rings (s) and how much of it is heard. */
 const HUM_VERB_TIME = 1.2, HUM_VERB_WET = 0.25;
+/**
+ * The cheap room (Sfx.room): its echoes, [delay (s), how much comes back], how dark each time
+ * round (Hz), and how much goes in, so it rings about as loud as the halls it stands in for.
+ */
+const ROOM_ECHOES = [[0.0297, 0.85], [0.0371, 0.84], [0.0411, 0.83], [0.0437, 0.82]] as const;
+const ROOM_DARK = 3000, ROOM_INPUT = 0.15;
 
 /** A soft, symmetric saturation curve: the sine rounds off at the top, gaining a few odd harmonics. */
 const SATURATION = (() => {
@@ -184,7 +204,7 @@ class Sfx {
 
   unlock() {
     if (this.ctx) { void this.ctx.resume(); return; }
-    const ctx = this.ctx = new AudioContext();
+    const ctx = this.ctx = new AudioContext({ latencyHint: tvApp() ? TV_LATENCY : 'interactive' });
     // A compressor last of all, so many sounds at once never clip.
     const limit = ctx.createDynamicsCompressor();
     limit.threshold.value = -10;
@@ -529,15 +549,20 @@ class Sfx {
     if (!this.humOsc) {
       if (!segments) return;
       this.humOsc = ctx.createOscillator();
-      const shape = ctx.createWaveShaper(), verb = ctx.createConvolver(), wet = ctx.createGain();
+      const shape = ctx.createWaveShaper(), wet = ctx.createGain();
       shape.curve = SATURATION;
       shape.oversample = '2x';
-      verb.buffer = roomImpulse(ctx, HUM_VERB_TIME);
       wet.gain.value = HUM_VERB_WET;
       this.humGain = ctx.createGain();
       this.humGain.gain.value = 0;
       this.humOsc.connect(shape).connect(this.humGain).connect(this.out!);
-      this.humGain.connect(verb).connect(wet).connect(this.out!);
+      // Its reverb rings as long as the hum goes on, so where the sound is light it is the cheap room.
+      if (this.music.light) this.humGain.connect(wet).connect(this.room(ctx, this.out!));
+      else {
+        const verb = ctx.createConvolver();
+        verb.buffer = roomImpulse(ctx, HUM_VERB_TIME);
+        this.humGain.connect(verb).connect(wet).connect(this.out!);
+      }
       this.humOsc.start();
     }
     const now = ctx.currentTime, gain = this.humGain!.gain, freq = this.humOsc.frequency;
@@ -733,19 +758,50 @@ class Sfx {
    * is: one made for every swing piled up on a slow device (an Android TV box) until the sound
    * stuttered and broke up.
    */
-  private halls = new Map<AudioNode, ConvolverNode>();
+  private halls = new Map<AudioNode, AudioNode>();
   /** Where the synthesized Whiplash goes: always the same place, so its hall can be shared. */
   private lashOut: StereoPannerNode | null = null;
 
+  /** The cheap rooms, one for each place they ring into. */
+  private rooms = new Map<AudioNode, AudioNode>();
+  /**
+   * A cheap stand-in for a hall, where the sound is light (Music.light): a few short echoes fed
+   * back on themselves, darker each time round. A convolver is the dearest node there is: on an
+   * Android TV box the Sinepede's reverb took over a quarter of the time there is to make the
+   * sound, the Whiplash's hall nearly half, and the sound broke up. This takes a twentieth.
+   * The filter has no peak and each echo comes back quieter, so it always dies away.
+   */
+  private room(ctx: AudioContext, out: AudioNode) {
+    let into = this.rooms.get(out);
+    if (into) return into;
+    const input = ctx.createGain();
+    input.gain.value = ROOM_INPUT;
+    for (const [time, back] of ROOM_ECHOES) {
+      const delay = ctx.createDelay(0.1), dark = ctx.createBiquadFilter(), fade = ctx.createGain();
+      delay.delayTime.value = time;
+      dark.type = 'lowpass';
+      dark.Q.value = -3;
+      dark.frequency.value = ROOM_DARK;
+      fade.gain.value = back;
+      input.connect(delay);
+      delay.connect(dark).connect(fade).connect(delay);
+      delay.connect(out);
+    }
+    into = input;
+    this.rooms.set(out, into);
+    return into;
+  }
+
   /** Sends `from` into the shared hall that rings into `out`, this loud. */
   private hall(ctx: AudioContext, from: AudioNode, out: AudioNode, wet: number) {
-    let verb = this.halls.get(out);
+    // Where the sound is light, the cheap room stands in (even once a hall has been made).
+    let verb = this.music.light ? this.room(ctx, out) : this.halls.get(out);
     if (!verb) {
       if (!this.lashVerb) this.lashVerb = roomImpulse(ctx, LASH_VERB_TIME, noteRand);
-      verb = ctx.createConvolver();
-      verb.buffer = this.lashVerb;
-      verb.connect(out);
-      this.halls.set(out, verb);
+      const hall = ctx.createConvolver();
+      hall.buffer = this.lashVerb;
+      hall.connect(out);
+      this.halls.set(out, verb = hall);
     }
     const send = ctx.createGain();
     send.gain.value = wet;
@@ -1073,7 +1129,7 @@ class Sfx {
   /** How long the last frame took (s): beats go further ahead on a slow device. */
   frameTook(seconds: number) {
     const ctx = this.ctx;
-    if (ctx) this.strain.watch(performance.now() / 1000, ctx.currentTime, ctx.state === 'running', seconds);
+    if (ctx) this.strain.watch(performance.now() / 1000, ctx.currentTime, ctx.state === 'running', seconds, dryTime(ctx));
     if (seconds > 1) return; // a pause, not a frame
     this.frameGap = Math.max(seconds, this.frameGap * FRAME_DECAY);
   }
