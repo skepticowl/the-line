@@ -43,8 +43,8 @@ export async function promptInstall() {
   return true;
 }
 
-/** Opened by the LG TV app (webos/index.html), which is always fullscreen. */
-function tvApp() { return new URLSearchParams(location.search).has('tv'); }
+/** Opened by a TV app (the LG one, webos/index.html, or the Android TV one), which is always fullscreen. */
+export function tvApp() { return new URLSearchParams(location.search).has('tv'); }
 
 /**
  * iPhones have no fullscreen for pages, and the TV app always is. An installed game is
