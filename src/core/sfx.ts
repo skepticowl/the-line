@@ -5,9 +5,10 @@
 // lowpass and an echo timed to the beat), and the music. Muting turns the master down.
 
 import { audioPrefs, saveAudioPrefs } from './audioPrefs';
-import { LAYERS, Music, noteRand, type Meter } from './music';
+import { LAYERS, MAX_LAYERS, Music, noteRand, type Meter } from './music';
 import { STYLES, styleById, type Style } from './styles';
 import { WHIP_CRACK_AT, WHIP_RATE } from './cues';
+import { AudioStrain } from './strain';
 
 const SAMPLES = {
   appear: 'compare', vanish: 'sparisce', drag: 'colpisce', kill: 'snawave_sparisce',
@@ -26,6 +27,8 @@ const BEAT_AHEAD = 0.03, BEAT_AHEAD_MAX = 0.25;
 const BEAT_SLACK = 0.06;
 /** How fast the frame time it allows for comes back down after slow frames, each frame. */
 const FRAME_DECAY = 0.98;
+/** The fewest layers the music goes down to when the sound can't keep up: the beat and one more. */
+const STRAIN_MIN_LAYERS = 2;
 
 /** A Sinepede's notes (Hz): a crest is the higher one, a trough a fourth below. */
 const sinePitch = (side: number) => (side > 0 ? 440 : 330);
@@ -155,7 +158,10 @@ class Sfx {
   private crushed = false;
   private previewing = false;
 
-  constructor() { this.music.style = styleById(audioPrefs.style); }
+  constructor() {
+    this.music.style = styleById(audioPrefs.style);
+    this.strain.onStrain = (level) => this.strained(level);
+  }
 
   get style(): Style { return this.music.style; }
 
@@ -722,6 +728,29 @@ class Sfx {
 
   /** The Whiplash's hall, made once with the music's own random numbers. */
   private lashVerb: AudioBuffer | null = null;
+  /**
+   * The hall itself, one for each place it rings into. A convolver is the dearest node there
+   * is: one made for every swing piled up on a slow device (an Android TV box) until the sound
+   * stuttered and broke up.
+   */
+  private halls = new Map<AudioNode, ConvolverNode>();
+  /** Where the synthesized Whiplash goes: always the same place, so its hall can be shared. */
+  private lashOut: StereoPannerNode | null = null;
+
+  /** Sends `from` into the shared hall that rings into `out`, this loud. */
+  private hall(ctx: AudioContext, from: AudioNode, out: AudioNode, wet: number) {
+    let verb = this.halls.get(out);
+    if (!verb) {
+      if (!this.lashVerb) this.lashVerb = roomImpulse(ctx, LASH_VERB_TIME, noteRand);
+      verb = ctx.createConvolver();
+      verb.buffer = this.lashVerb;
+      verb.connect(out);
+      this.halls.set(out, verb);
+    }
+    const send = ctx.createGain();
+    send.gain.value = wet;
+    from.connect(send).connect(verb);
+  }
 
   /**
    * A Whiplash lashes out, from behind him: the recorded whiplash (`whiplash.mp3`), played lower
@@ -749,13 +778,9 @@ class Sfx {
       return () => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.1); };
     }
     const now = this.now(ctx), crack = now + untilCrack, v = LASH_VOLUME;
-    const out = this.panned(ctx, WHIP_PAN), bus = ctx.createGain();
+    const out = this.lashOut ??= this.panned(ctx, WHIP_PAN), bus = ctx.createGain();
     bus.connect(out);
-    if (!this.lashVerb) this.lashVerb = roomImpulse(ctx, LASH_VERB_TIME, noteRand);
-    const verb = ctx.createConvolver(), wet = ctx.createGain();
-    verb.buffer = this.lashVerb;
-    wet.gain.value = LASH_WET;
-    bus.connect(verb).connect(wet).connect(out);
+    this.hall(ctx, bus, out, LASH_WET);
     // The wind-up and the crack are kept to the middle of the range; only the hiss after them is bright.
     const body = ctx.createBiquadFilter();
     body.type = 'lowpass';
@@ -878,13 +903,11 @@ class Sfx {
     out.pan.setValueAtTime(-0.7 * facing, at);
     out.pan.linearRampToValueAtTime(0.7 * facing, snapAt);
     out.connect(this.direct);
-    // A hall after it, the Whiplash's, so the swing and its snap ring on.
-    const bus = ctx.createGain(), verb = ctx.createConvolver(), wet = ctx.createGain();
-    if (!this.lashVerb) this.lashVerb = roomImpulse(ctx, LASH_VERB_TIME, noteRand);
-    verb.buffer = this.lashVerb;
-    wet.gain.value = WIPE_WET;
+    // A hall after it, the Whiplash's, so the swing and its snap ring on. The hall is shared,
+    // so it rings in the middle while the swing itself runs across.
+    const bus = ctx.createGain();
     bus.connect(out);
-    bus.connect(verb).connect(wet).connect(out);
+    this.hall(ctx, bus, this.direct, WIPE_WET);
     this.noiseLayer(bus, at, { type: 'bandpass', f: 300, q: 2, to: 1500 }, [[seconds * 0.85, v], [seconds, v * 0.5], [seconds + 0.06, 0]]);
     this.snap(bus, snapAt, WIPE_SNAP, true);
   }
@@ -1043,13 +1066,30 @@ class Sfx {
     this.lastBeat = at;
     // The echo is timed in quarters, whatever note the beat is.
     if (beat === 0) this.applyTint(seconds / meter.unit);
-    if (!this.muted) this.music.beat(at, seconds, beat, meter, layers);
+    this.playing = Math.min(layers, this.layerCap);
+    if (!this.muted) this.music.beat(at, seconds, beat, meter, this.playing);
   }
 
   /** How long the last frame took (s): beats go further ahead on a slow device. */
   frameTook(seconds: number) {
+    const ctx = this.ctx;
+    if (ctx) this.strain.watch(performance.now() / 1000, ctx.currentTime, ctx.state === 'running', seconds);
     if (seconds > 1) return; // a pause, not a frame
     this.frameGap = Math.max(seconds, this.frameGap * FRAME_DECAY);
+  }
+
+  /**
+   * When the sound can't keep up, the music gets lighter: the first time, the light
+   * orchestra (see Synth.light; main.ts turns it on); each time after, one layer fewer than
+   * it was playing, down to STRAIN_MIN_LAYERS. It stays so while the page is open.
+   */
+  readonly strain = new AudioStrain();
+  /** The most layers the music may play: lowered when the sound can't keep up. */
+  layerCap = MAX_LAYERS;
+  /** How many layers the music played last. */
+  private playing = 0;
+  private strained(level: number) {
+    if (level > 1) this.layerCap = Math.max(STRAIN_MIN_LAYERS, Math.min(this.layerCap, this.playing) - 1);
   }
 
   /** A game starts its music from the first bar. */

@@ -36,7 +36,7 @@ npm start
 
 **To start at a later level**, add `?level=N` to the address, for example `?level=10` to go straight to the boss. It lasts for that page only and saves nothing.
 
-**To check performance on a device**, add `?perf` to the address. The top left corner then shows the frame rate, whether the game draws on every refresh or every other one, the resolution it settled on, whether it went lite, whether it takes the browser for a TV, and the last key pressed. Add `?lite` to start in the lightest mode, to compare, and `?cpu` to draw without the GPU, as a TV's browser may, to find what is slow.
+**To check performance on a device**, add `?perf` to the address. The top left corner then shows the frame rate, whether the game draws on every refresh or every other one, the resolution it settled on, whether it went lite, whether it takes the browser for a TV, whether the music is light or has dropped layers because the sound couldn't keep up, and the last key pressed. Add `?lite` to start in the lightest mode, to compare, and `?cpu` to draw without the GPU, as a TV's browser may, to find what is slow.
 
 ## How to play
 
