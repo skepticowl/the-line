@@ -85,6 +85,8 @@ The TV app is in `webos/`: it only opens the hosted game with `?tv`, so it is al
    Then get its key with `npx -p @webos-tools/cli@3.2.6 ares-novacom --device "LG TV" --getkey`, typing the passphrase Developer Mode shows. If that fails to get the key, turn Key Server off and on with the Developer Mode app on screen, and try again at once.
 3. Run `npm run webos`, then `npm run webos:install`. The Line shows up with the TV's apps.
 
+A Developer Mode app drops what it installed when its session runs out, and so does reinstalling Homebrew Channel or Developer Mode. To put The Line back, with Dev Mode Status ON on the TV, double-click `install-lg-tv.bat` (Windows). It checks that the TV answers, and if its key has changed, it asks you to turn Key Server on and type the passphrase to fetch the new one. Then it packages, installs and starts the app.
+
 ### On Android TV
 
 On an NVIDIA Shield or another Android TV, play with a joypad. The app in `android/` opens the hosted game, like the LG one, so it is always the latest version. It turns the joypad into the game's keys, because Android's web view may not pass a joypad to the page: the d-pad and the left stick move, A wipes, X pulls, Start pauses and carries on, and B goes to the menu from the pause. The game names those buttons in its hints (it is opened with `?pad`), and they can't be rebound. FLATTEN on the menu closes the app; an app installed before that came in needs `npm run android:install` again for it.
@@ -244,6 +246,7 @@ test/              Headless tests: the real simulation, no browser
 tools/             The dev server's save endpoint for the editors, the build's service worker
 webos/             The LG TV app, which opens the hosted game
 android/           The Android TV app (NVIDIA Shield), which does the same and turns a joypad into keys
+install-lg-tv.bat  Puts the LG TV app back on the TV, fetching its key again if it has changed
 public/            Sounds, app icons and the app manifest
 docs/              Game rules reference (RULES.md), design notes and the original game's event list
 ```
