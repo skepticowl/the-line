@@ -1,6 +1,2 @@
-* text=auto eol=lf
-*.png binary
-*.wav binary
-*.mp3 binary
-*.webp binary
-*.jpg binary
+# Batch files need Windows line endings, wherever they are checked out.
+*.bat text eol=crlf
