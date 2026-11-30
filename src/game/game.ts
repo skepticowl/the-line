@@ -36,6 +36,7 @@ import { LAYERS, MAX_LAYERS, METERS, meterById } from '../core/music';
 import { sfx } from '../core/sfx';
 import { WHIP_CRACK_AT } from '../core/cues';
 import { DIFF, at, levelStart } from '../data/difficulty';
+import { BOSS } from '../data/boss';
 import { TUNE } from '../data/tune';
 import { mark } from '../data/anim';
 import { SEG_W, Sinepede, type Side } from './actors/sinepede';
@@ -212,6 +213,8 @@ export class Game {
   hint = '';
   hintT = 0;
   private taught = new Set<string>();
+  /** The levels of this loop the boss has visited. */
+  private visited = new Set<number>();
   private refluxClock = 0;
   private tremor = 0;
   overT = 0;
@@ -355,6 +358,7 @@ export class Game {
     this.rageLv = -1;
     this.rageDropped = -1;
     this.boss = null;
+    this.visited.clear();
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
@@ -473,13 +477,17 @@ export class Game {
   }
 
   /** How many layers of the music play: one instrument more for each level, up to level 5, and all of them once the boss has been beaten. */
-  get musicLayers() { return this.loop > 0 ? MAX_LAYERS : clamp(this.level, 1, MAX_LAYERS); }
+  get musicLayers() { return this.visiting ? 1 : this.loop > 0 ? MAX_LAYERS : clamp(this.level, 1, MAX_LAYERS); }
 
   /** The level the difficulty ramps read: each loop after beating the boss counts some levels harder. */
   get ramp() { return this.level + this.loop * DIFF.loopBoost; }
 
   /** The boss is here, or has just been beaten: nothing else comes, and the end of the line crumbles at its own speed. */
   get bossTime() { return this.boss !== null || this.winT > 0; }
+  /** The boss fight itself (not a visit), or just beaten. */
+  get bossFight() { return (this.boss !== null && !this.boss.visitor) || this.winT > 0; }
+  /** The boss is only visiting: nothing new comes, and the music thins out to one layer. */
+  get visiting() { return !!this.boss?.visitor; }
 
   /** What the HUD calls this level. */
   get levelLabel() {
@@ -739,6 +747,7 @@ export class Game {
       this.winT -= dt;
       if (this.winT <= 0) {
         this.loop++;
+        this.visited.clear();
         this.loopBase = this.score;
         this.level = 1;
         this.playTime = 0;
@@ -760,6 +769,36 @@ export class Game {
       if (DIFF.lifeEvery > 0 && this.level % DIFF.lifeEvery === 0) this.lives++;
       if (this.level >= DIFF.lastLevel) this.startBoss();
     }
+    this.maybeVisit();
+  }
+
+  /** Which visit of the loop this level has, 1 or 2, or 0 if none. */
+  private visitOf(level: number) {
+    if (level >= DIFF.lastLevel) return 0;
+    return level === DIFF.visitFirst ? 1 : level === DIFF.visitSecond ? 2 : 0;
+  }
+
+  /**
+   * Partway through a visit level, once the line is quiet, the boss comes to check on
+   * Wavell: one power, and he goes. The first loop he shows the cat, then the saw; after
+   * that any power but the front wave, kept for the fight.
+   */
+  private maybeVisit() {
+    const W = this.wavell, k = this.visitOf(this.level);
+    if (!k || this.visited.has(this.level) || this.bossTime || this.mode !== 'play' || this.quiet) return;
+    const start = levelStart(this.level), into = this.score - this.loopBase - start;
+    // Partway through it, but not with the next level already due.
+    const span = levelStart(this.level + 1) - start;
+    if (into < DIFF.visitAt * span || into >= span) return;
+    if (!W.alive || !W.onLine || W.state === 'appear' || this.whiplashes.length || this.refluxes.length || this.tidals.length || this.knot || this.raging || this.orca) return;
+    this.visited.add(this.level);
+    const others = Object.keys(BOSS.powers).filter((p) => !BOSS.powers[p].steps.some((s) => s.fire === 'slam') && BOSS.powers[p].steps.length);
+    const pick = this.loop === 0 ? (k === 1 ? 'cat' : 'saw') : others[Math.floor(Math.random() * others.length)];
+    this.boss = new Flattener(W.x + this.bossAhead);
+    this.boss.visit(BOSS.powers[pick] ? pick : others[0]);
+    // No shake: he comes up quietly, with a low tremble, as the music thins out.
+    this.bossHush = sfx.rumble(this.heard(1.5));
+    this.teach('visit', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet');
   }
 
   /** The nearest line behind starts writing a word, coming in at the right: a word still going by gives way. */
@@ -786,7 +825,7 @@ export class Game {
     this.level = Math.max(1, level);
     if (this.mode !== 'play') return;
     if (this.level === DIFF.lastLevel) {
-      if (!this.boss && this.winT <= 0) { this.levelUp(); this.startBoss(); }
+      if ((!this.boss || this.boss.visitor) && this.winT <= 0) { this.levelUp(); this.startBoss(); }
     } else if (this.level < DIFF.lastLevel && this.boss) {
       this.boss.sink();
       this.bossHush?.();
@@ -804,6 +843,7 @@ export class Game {
     for (const b of this.bubbles) b.pop();
     this.whiplashes = [];
     this.refluxes = [];
+    this.bossHush?.();
     this.boss = new Flattener(W.x + this.bossAhead);
     // No title: the screen shakes as he climbs out.
     this.tremor = 2.5;
@@ -890,6 +930,11 @@ export class Game {
         this.teach('bossToad', 'THE TOAD\'S BUBBLES FLOAT UP AND BURST: keep clear, or get under the line', 'THE TOAD\'S BUBBLES FLOAT UP AND BURST: keep clear, or get under the line');
       } else if (e === 'bubble') this.toadBubble(B);
       else if (e === 'melted') this.bossBeaten(B);
+      else if (e === 'leave') {
+        // His visit is over: he sinks back into the line, and a small hump rolls away.
+        L.pulse(B.x, -12, 18, 1);
+        sfx.rumble(this.heard(1));
+      }
     }
     // Sent back into the line (the difficulty editor leaving level 10), he is gone once melted.
     if (this.boss === B && B.done) this.boss = null;
@@ -1248,7 +1293,7 @@ export class Game {
   }
 
   /** How fast the end of the line crumbles in (u/s). */
-  private get endSpeed() { return this.bossTime ? DIFF.bossEnd : at('endSpeed', this.ramp); }
+  private get endSpeed() { return this.bossFight ? DIFF.bossEnd : at('endSpeed', this.ramp); }
 
   private updateSinepedes(dt: number) {
     const W = this.wavell, L = this.line, n = this.neon;

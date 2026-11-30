@@ -384,7 +384,7 @@ export function drawHud(g: Game) {
     // Bigger, he scores more: the multiplier sits to the left of the score.
     if (g.multiplier > 1) n.text('×' + g.multiplier, n.w - s * SCORE_RIGHT - n.wordWidth(score, s) - s * 0.5, pad, s * 0.8, '#ffe680', 'right');
     n.text(g.levelLabel + (DIFF.beatOn ? `  ·  ${Math.round(g.beat.bpm)} BPM` : ''), cx, pad, s * 0.7, '#ffb21a');
-    if (g.boss) drawBoss(g, cx, pad + s * 1.15, s);
+    if (g.boss && !g.boss.visitor) drawBoss(g, cx, pad + s * 1.15, s);
     if (DIFF.beatOn) drawBar(g, n.w - s * SCORE_RIGHT, pad + s * 1.1, s);
     n.world();
     drawSizes(g, n.camX + (pad / n.unit) + 4, n.viewTop + pad / n.unit + 1);

@@ -72,6 +72,8 @@ He is made of the line, so he can take any shape, and **each shape is one power*
 
 As in the original, nothing Wavell does hurts him directly: only his own front wave, sent back. His sizes are his armour, as Wavell's are: three hits flatten him, and each makes him angrier. Phase 1 has the wave, the cat and the saw, phase 3 adds the toad, and sometimes one power straight after another. He never repeats a power, and the wave, the only way to hurt him, comes on a fixed rhythm that slows as he shrinks: after every 2 other powers at full size, then 3, then 4. Walking into him hurts.
 
+He is seen before the fight: twice a loop, in levels 4 and 7, he comes to check on Wavell. He rises quietly, smaller, as the music thins out to one layer, uses one power once (on the first loop a single cat shot, then the saw), stares, and sinks back into the line. He can't be hurt on a visit, and he never shows the front wave: the way to hurt him is kept for the fight. The visits are a threat that breaks up the levels and a preview of the fight, so level 10 doesn't come out of nowhere.
+
 He climbs out with the screen shaking rather than a title. Beaten, the music plays on in full, and THE LINE CONTINUES is written by the nearest background line, in the title's hand, going by from right to left.
 
 His shapes and powers are data (`src/data/boss.json`), made in the lab's boss editor: a shape is an outline drawn point by point with eyes and extra strokes, and a power is a list of steps, each flowing into a shape, on either side of the line, holding it and firing (a front wave, a reflux at a set height, a roll). New attacks can be put together there without code, from the same few actions.

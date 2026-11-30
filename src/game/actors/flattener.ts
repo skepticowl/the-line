@@ -20,6 +20,10 @@
 // Every shape is the same stroke: changing shape, his outline flows from one to the
 // next. His sizes are his armour, as Wavell's are: each hit takes one and makes him
 // angrier, and with each phase he has more powers.
+//
+// Before the last level he visits: smaller, he rises quietly ahead of Wavell, uses one
+// power once (the cat a single shot), stares a moment and sinks back into the line. He
+// can't be hurt on a visit.
 
 import type { SpringLine } from '../line';
 import { DIFF } from '../../data/difficulty';
@@ -29,8 +33,8 @@ import { COLORS, Neon, clamp, lerp, smooth, smoothPath } from '../../core/neon';
 /** A power's name in boss.json. */
 export type BossPower = string;
 /** What happened on this step, for the game to answer with sound, waves and enemies. */
-export type BossEvent = 'windup' | 'slam' | 'meow' | 'shoot' | 'whirr' | 'roll' | 'flatten' | 'croak' | 'bubble' | 'hit' | 'melted';
-type State = 'rise' | 'idle' | 'power' | 'roll' | 'reform' | 'hurt' | 'melt' | 'done';
+export type BossEvent = 'windup' | 'slam' | 'meow' | 'shoot' | 'whirr' | 'roll' | 'flatten' | 'croak' | 'bubble' | 'hit' | 'melted' | 'leave';
+type State = 'rise' | 'idle' | 'power' | 'roll' | 'reform' | 'hurt' | 'leave' | 'melt' | 'done';
 interface Eye { dx: number; h: number; r: number }
 /** The shape he is flowing into: a shape's name, the side of the line, and how far he has reared up. */
 interface Form { shape: string; side: 1 | -1; grow: [number, number] }
@@ -41,6 +45,8 @@ const RISE_TIME = 2.2;
 const HURT_TIME = 1.1;
 const MELT_TIME = 1.4;
 const REFORM_TIME = 0.8;
+/** A visit: how long he takes to rise, waits before his power, and stares before he sinks away (s). */
+const VISIT_RISE = 1.5, VISIT_WAIT = 0.4, VISIT_STARE = 0.8;
 /** Each size left makes him this much bigger. */
 const GROW = 0.08;
 /** Rolling over to the other side of the line: how long the way back to his idle shape takes (s), and how high his body stands mid-roll, of his tallest. */
@@ -146,6 +152,8 @@ export class Flattener {
   private quiet = false;
   /** In the editor: he holds the shape he is shown in, and picks no powers. */
   posing = false;
+  /** Visiting before the last level: the one power he uses, then he goes. Null in the fight. */
+  visitPower: BossPower | null = null;
 
   private form: Form = { shape: 'blob', side: 1, grow: [1, 1] };
   /** The shape he is flowing out of, for its strokes to fade. */
@@ -184,9 +192,13 @@ export class Flattener {
   /** The step he is at, using a power. */
   get step(): Step | null { return this.state === 'power' && this.power ? BOSS.powers[this.power]?.steps[this.stepIndex] ?? null : null; }
   /** Seconds the step he is at lasts before it fires. */
-  get stepTime() { const s = this.step; return s ? s.morph + s.hold : 0; }
+  get stepTime() { const s = this.step; return s ? s.morph + this.holdOf(s) : 0; }
+  /** How long a step holds: on a visit, his bubbles come for a shorter while. */
+  private holdOf(s: Step) { return this.visitor && s.bubbles > 0 ? Math.min(s.hold, DIFF.visitBubbles) : s.hold; }
   /** Out of the line and in his place: what is sent back at him can hit him. */
-  get vulnerable() { return this.state === 'idle' || this.state === 'power'; }
+  get vulnerable() { return !this.visitor && (this.state === 'idle' || this.state === 'power'); }
+  /** Only visiting: one power, and he goes. */
+  get visitor() { return this.visitPower !== null; }
   /** Walking into him hurts (the saw has its own rule, and the eyes in the line are harmless). */
   get solid() {
     const s = this.state;
@@ -215,7 +227,8 @@ export class Flattener {
   get shotCharge() {
     const s = this.step;
     if (!this.chargingShot || !s) return 0;
-    return s.hold > 0 ? clamp((this.t - s.morph) / s.hold, 0, 1) : 1;
+    const hold = this.holdOf(s);
+    return hold > 0 ? clamp((this.t - s.morph) / hold, 0, 1) : 1;
   }
   /** How far through flowing into his shape he is, 0..1, eased. */
   get flow() {
@@ -233,7 +246,7 @@ export class Flattener {
     for (let n = this.at_; n < this.order.length; n++) {
       const s = steps[this.order[n]];
       if (!s) break;
-      if (n > this.at_) t += s.morph + s.hold;
+      if (n > this.at_) t += s.morph + this.holdOf(s);
       if (s.fire === 'slam') return t;
     }
     return 0;
@@ -256,6 +269,18 @@ export class Flattener {
     this.morph(this.hp <= 0 ? 'flat' : 'blob', this.hp <= 0 ? MELT_TIME : 0.25);
     this.events.push('hit');
     return this.hp <= 0;
+  }
+
+  /**
+   * Make this a visit: he rises smaller and quicker, uses this power once (one move of a
+   * shuffled power, such as a single shot of the cat's), and sinks away.
+   */
+  visit(p: BossPower) {
+    this.visitPower = p;
+    this.hp = 1;
+    this.shown = 1 + GROW;
+    this.morphTime = VISIT_RISE;
+    this.wait = VISIT_WAIT;
   }
 
   /** Back to the title: he sinks into the line, and it doesn't count. */
@@ -320,18 +345,18 @@ export class Flattener {
     const t = this.t;
     switch (this.state) {
       case 'rise':
-        if (t >= RISE_TIME) this.go('idle');
+        if (t >= (this.visitor ? VISIT_RISE : RISE_TIME)) this.go('idle');
         break;
       case 'idle':
         if (this.posing) break;
         if (active) this.wait -= dt;
-        if (this.wait <= 0 && onBeat && active) this.begin(this.choose(rand), rand);
+        if (this.wait <= 0 && onBeat && active) this.begin(this.visitPower ?? this.choose(rand), rand);
         break;
       case 'power': {
         const s = this.step;
         if (!s) { this.rest(rand); break; }
         if (s.bubbles > 0 && t >= s.morph && t >= this.nextBubble) { this.events.push('bubble'); this.nextBubble = Math.max(t, this.nextBubble) + s.bubbles; }
-        if (t >= s.morph + s.hold && (!s.beat || onBeat)) this.fire(s, rand);
+        if (t >= s.morph + this.holdOf(s) && (!s.beat || onBeat)) this.fire(s, rand);
         break;
       }
       case 'roll':
@@ -340,6 +365,10 @@ export class Flattener {
         break;
       case 'reform':
         if (t >= REFORM_TIME) this.rest(rand);
+        break;
+      case 'leave':
+        // His visit is over: a last stare, then he sinks back into the line.
+        if (t >= VISIT_STARE) { this.events.push('leave'); this.sink(); }
         break;
       case 'hurt':
         if (t >= HURT_TIME) { this.go('idle'); this.wait = 0.8; }
@@ -379,7 +408,11 @@ export class Flattener {
     this.last = p;
     this.dry = this.hurts(p) ? 0 : this.dry + 1;
     if (this.hurts(p)) this.waved = true;
-    this.order = playOrder(BOSS.powers[p]?.steps ?? [], !!BOSS.powers[p]?.shuffle, rand);
+    const steps = BOSS.powers[p]?.steps ?? [];
+    this.order = playOrder(steps, !!BOSS.powers[p]?.shuffle, rand);
+    // A visit plays one move of a power made of moves (the first, after the shuffle).
+    const g = steps[this.order[0]]?.group ?? 0;
+    if (this.visitor && g > 0) this.order = this.order.filter((i) => (steps[i].group ?? 0) === g);
     this.startStep(0);
   }
 
@@ -412,7 +445,7 @@ export class Flattener {
   }
 
   private rest(rand: () => number) {
-    this.go('idle');
+    this.go(this.visitor ? 'leave' : 'idle');
     this.power = null;
     if (this.form.shape !== 'blob' || this.form.side !== 1) this.morph('blob', this.form.side !== 1 ? ROLL_TIME : 0.4);
     this.wait = Math.max(0.2, DIFF.bossRest - DIFF.bossRestStep * (this.phase - 1));

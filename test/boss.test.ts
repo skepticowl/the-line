@@ -418,3 +418,74 @@ describe('the Silencer', () => {
     expect([...openers].sort()).toEqual(['cat', 'saw', 'toad']);
   });
 });
+
+describe('the Silencer visits', () => {
+  /** Partway through a visit level: he comes to check on Wavell. */
+  function atVisit(level = DIFF.visitFirst) {
+    const g = headlessGame();
+    g.start();
+    g.wavell.state = 'ground';
+    const s0 = levelStart(level), s1 = levelStart(level + 1);
+    g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
+    for (let i = 0; i < 40 && !g.boss; i++) run(g, 0.05);
+    return g;
+  }
+
+  it('comes partway through his visit levels, only visiting: no fight, one layer of music', () => {
+    const g = atVisit();
+    expect(g.level).toBe(DIFF.visitFirst);
+    expect(g.boss?.visitor).toBe(true);
+    expect(g.bossFight).toBe(false);
+    expect(g.musicLayers).toBe(1);
+    expect(g.boss!.vulnerable).toBe(false);
+  });
+
+  it('the first visit shoots one cat shot, then he sinks away and the level goes on', () => {
+    const g = atVisit();
+    let shots = 0;
+    for (let i = 0; i < 12 * STEPS_PER_SECOND && g.boss; i++) {
+      const before = g.refluxes.length;
+      g.tick(IDLE);
+      if (g.refluxes.length > before) shots++;
+    }
+    expect(shots).toBe(1);
+    expect(g.boss).toBeNull();
+    expect(g.musicLayers).toBe(Math.min(g.level, 5));
+    // He doesn't come again in the same level.
+    run(g, 1);
+    expect(g.boss).toBeNull();
+  });
+
+  it('the second visit rolls the saw', () => {
+    const g = atVisit(DIFF.visitSecond);
+    expect(g.boss?.visitPower).toBe('saw');
+  });
+
+  it('a visit plays one move of the cat, and never the front wave on later loops', () => {
+    const B = new Flattener(0) as unknown as Flattener & { events: string[] };
+    B.visit('cat');
+    const ev: string[] = [];
+    for (let i = 0; i < 12 * STEPS_PER_SECOND && !B.done; i++) {
+      B.update(1 / 120, i % 96 === 0, true);
+      ev.push(...B.events.splice(0));
+    }
+    expect(ev.filter((e) => e === 'shoot').length).toBe(1);
+    expect(ev).toContain('leave');
+    expect(ev).not.toContain('melted');
+    expect(B.done).toBe(true);
+  });
+
+  it('on a later loop he visits with any power but the front wave', () => {
+    for (let n = 0; n < 6; n++) {
+      const g = headlessGame();
+      g.start();
+      (g as unknown as { loop: number }).loop = 1;
+      g.wavell.state = 'ground';
+      const s0 = levelStart(DIFF.visitFirst), s1 = levelStart(DIFF.visitFirst + 1);
+      g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
+      for (let i = 0; i < 40 && !g.boss; i++) run(g, 0.05);
+      expect(g.boss?.visitor).toBe(true);
+      expect(BOSS.powers[g.boss!.visitPower!].steps.some((s) => s.fire === 'slam')).toBe(false);
+    }
+  });
+});
