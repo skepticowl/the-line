@@ -187,13 +187,14 @@ describe('the beat in the game', () => {
     expect(sfx.beat).not.toHaveBeenCalled();
   });
 
-  it('rises by 2 BPM per level', () => {
+  it('rises by 2 BPM per level, a whole number', () => {
     expect(at('bpm', 2) - at('bpm', 1)).toBe(2);
+    expect(Number.isInteger(DIFF.bpmPer)).toBe(true);
   });
 
   it.each([
     [1, [3]], [3, [3]], [5, [3]],
-    [6, [1, 3]], [9, [1, 3]], [30, [1, 3]],
+    [6, [3]], [7, [1, 3]], [9, [1, 3]], [30, [1, 3]],
   ])('at level %i lets enemies in on beats %j (counted from 0)', (level, beats) => {
     const clock = new BeatClock();
     expect([0, 1, 2, 3].filter((b) => clock.cueAt(b, level))).toEqual(beats);

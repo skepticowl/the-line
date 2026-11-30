@@ -195,6 +195,9 @@ export class Game {
   private urchinClock = 0;
   /** Seconds of clear line still owed before the next threat, on the early levels. */
   private calm = 0;
+  /** Seconds since a threat last came in, and how many were out there when last asked (from soloUntil on). */
+  private sinceSpawn = 99;
+  private threatsSeen = 0;
   private wormClock = 0;
   private backClock = 0;
   private bubbleClock = 0;
@@ -329,6 +332,8 @@ export class Game {
     this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
     this.urchinClock = 0;
     this.calm = 0;
+    this.sinceSpawn = 99;
+    this.threatsSeen = 0;
     this.refluxClock = 0;
     this.sinepedes = [];
     this.herald = null;
@@ -708,6 +713,7 @@ export class Game {
 
     if (this.threatsAround()) this.calm = DIFF.soloGap;
     else this.calm = Math.max(0, this.calm - dt);
+    this.sinceSpawn += dt;
     this.spawnSinepedes(dt);
     this.spawnUrchins(dt);
     this.spawnWorms(dt);
@@ -1110,13 +1116,30 @@ export class Game {
       || this.urchins.some((u) => u.standing) || this.whiplashes.length > 0 || this.refluxes.length > 0 || (this.orca?.harmful ?? false);
   }
 
+  /** How many things out there he has to deal with, a Sinepede still on its way included. */
+  private threatCount() {
+    let n = this.herald !== null ? 1 : 0;
+    for (const s of this.sinepedes) if (s.harmful) n++;
+    for (const w of this.worms) if (w.harmful) n++;
+    for (const b of this.bubbles) if (b.harmful) n++;
+    for (const u of this.urchins) if (u.standing) n++;
+    return n + this.whiplashes.length + this.refluxes.length + (this.orca?.harmful ? 1 : 0);
+  }
+
   /**
    * On the early levels threats come one at a time, with a moment of clear line between
-   * them. Their clocks wait meanwhile, so each kind still gets its turn.
+   * them. After that only a few at once (threatMax, rising slowly with the level), and
+   * never two coming in closer together than spawnGap. Their clocks wait meanwhile, so
+   * each kind still gets its turn.
    */
   private canSpawn() {
     if (this.bossTime || this.rageWaves.length > 0 || (this.knot !== null && !this.knot.waiting)) return false;
-    return this.ramp > DIFF.soloUntil || (this.calm <= 0 && !this.threatsAround());
+    if (this.ramp <= DIFF.soloUntil) return this.calm <= 0 && !this.threatsAround();
+    // One more out there than last asked: something just came in, and the gap starts over.
+    const n = this.threatCount();
+    if (n > this.threatsSeen) this.sinceSpawn = 0;
+    this.threatsSeen = n;
+    return this.sinceSpawn >= DIFF.spawnGap && n < Math.floor(at('threatMax', this.ramp));
   }
 
   /**

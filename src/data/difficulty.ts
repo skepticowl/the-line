@@ -22,6 +22,10 @@ export const DIFF_KNOBS = {
 
   soloUntil: knob('One at a time', 'One threat at a time up to level', 3, 0, 30, 1),
   soloGap: knob('One at a time', 'Clear line between threats (s)', 1, 0, 6, 0.1),
+  threatMax: knob('One at a time', 'After that, threats at once at level 1 (rounded down)', 2, 1, 10, 1),
+  threatMaxPer: knob('One at a time', '… added per level', 0.1, 0, 2, 0.05),
+  threatMaxCap: knob('One at a time', '… at most', 4, 1, 10, 1),
+  spawnGap: knob('One at a time', 'Least time between two threats coming in (s)', 0.8, 0, 4, 0.05),
 
   sineSpeed: knob('Sinepede', 'Speed at level 1 (u/s)', 90, 20, 250, 1),
   sineSpeedPer: knob('Sinepede', '… added per level', 0, 0, 30, 0.5),

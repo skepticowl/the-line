@@ -1065,7 +1065,7 @@ describe('the game', () => {
 
     it('is one segment at level 1 and gets longer with the level, up to its limit', () => {
       expect(Math.floor(at('sineSegs', 1))).toBe(1);
-      expect([1, 4, 5, 8, 9].map((l) => Math.floor(at('sineSegs', l)))).toEqual([1, 1, 2, 2, 3]);
+      expect([1, 5, 6, 9, 11].map((l) => Math.floor(at('sineSegs', l)))).toEqual([1, 1, 2, 2, 3]);
       expect(Math.floor(at('sineSegs', 500))).toBe(4);
     });
 
