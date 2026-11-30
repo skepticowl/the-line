@@ -215,6 +215,8 @@ export class Game {
   private taught = new Set<string>();
   /** The levels of this loop the boss has visited. */
   private visited = new Set<number>();
+  /** The score when this level began: a visit comes partway through the level from there. */
+  private levelFrom = 0;
   private refluxClock = 0;
   private tremor = 0;
   overT = 0;
@@ -359,6 +361,7 @@ export class Game {
     this.rageDropped = -1;
     this.boss = null;
     this.visited.clear();
+    this.levelFrom = 0;
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
@@ -748,7 +751,7 @@ export class Game {
       if (this.winT <= 0) {
         this.loop++;
         this.visited.clear();
-        this.loopBase = this.score;
+        this.loopBase = this.levelFrom = this.score;
         this.level = 1;
         this.playTime = 0;
         this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
@@ -765,6 +768,7 @@ export class Game {
     // Level 10 is the last: the boss fight.
     if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.level + 1)) {
       this.level++;
+      this.levelFrom = this.score;
       this.levelUp();
       if (DIFF.lifeEvery > 0 && this.level % DIFF.lifeEvery === 0) this.lives++;
       if (this.level >= DIFF.lastLevel) this.startBoss();
@@ -786,10 +790,10 @@ export class Game {
   private maybeVisit() {
     const W = this.wavell, k = this.visitOf(this.level);
     if (!k || this.visited.has(this.level) || this.bossTime || this.mode !== 'play' || this.quiet) return;
-    const start = levelStart(this.level), into = this.score - this.loopBase - start;
-    // Partway through it, but not with the next level already due.
-    const span = levelStart(this.level + 1) - start;
-    if (into < DIFF.visitAt * span || into >= span) return;
+    // Partway through it (counted from when it began, so a game started at a later level,
+    // or jumped to one, gets a visit too), but not with the next level already due.
+    const span = levelStart(this.level + 1) - levelStart(this.level);
+    if (this.score - this.levelFrom < DIFF.visitAt * span || this.score - this.loopBase >= levelStart(this.level + 1)) return;
     if (!W.alive || !W.onLine || W.state === 'appear' || this.whiplashes.length || this.refluxes.length || this.tidals.length || this.knot || this.raging || this.orca) return;
     this.visited.add(this.level);
     const others = Object.keys(BOSS.powers).filter((p) => !BOSS.powers[p].steps.some((s) => s.fire === 'slam') && BOSS.powers[p].steps.length);
@@ -823,6 +827,7 @@ export class Game {
    */
   goToLevel(level: number) {
     this.level = Math.max(1, level);
+    this.levelFrom = this.score;
     if (this.mode !== 'play') return;
     if (this.level === DIFF.lastLevel) {
       if ((!this.boss || this.boss.visitor) && this.winT <= 0) { this.levelUp(); this.startBoss(); }

@@ -197,7 +197,7 @@ Level 10 is the boss fight. On reaching it, every enemy on the line sinks, and T
 
 Before the fight he comes to check on Wavell twice a loop, in level 4 and level 7 (Boss knobs; 0 turns one off), once each.
 
-- **When**: once at least halfway through the level by score (and not with the next level already due), and only when the line is quiet: Wavell alive and on the line, no Whiplash, reflux or front wave about, no Rage or Orca going.
+- **When**: once at least halfway through the level by score, counted from the score the level began at (so a game started at level 4 with `?level=4`, or the difficulty editor's level picker, gets a visit too), and not with the next level already due, and only when the line is quiet: Wavell alive and on the line, no Whiplash, reflux or front wave about, no Rage or Orca going.
 - **He comes in quietly**: no shake, a low tremble, and the music thins out to one layer for as long as he is there. Nothing new comes (no enemies, no power-ups) and the level doesn't go up; what is already on the line stays. He rises out of the line ahead of Wavell in 1.5 s, at his smallest (one size), and no name or circles show at the top. The end of the line crumbles at the level's own speed.
 - **One power, once**, 0.4 s after he is up, on a beat, with the same telegraph as in the fight. On the first loop: the **cat** in level 4, a single shot (one of its three moves, at random), and the **saw** in level 7. On later loops: any power but the front wave, at random; the toad's bubbles then come for 1.5 s instead of 3.5 s. The front wave is kept for the fight. Dodging scores as in the fight (+6).
 - **He can't be hurt**, and walking into him hurts as in the fight.

@@ -426,6 +426,8 @@ describe('the Silencer visits', () => {
     g.start();
     g.wavell.state = 'ground';
     const s0 = levelStart(level), s1 = levelStart(level + 1);
+    g.score = s0;
+    for (let i = 0; i < 40 && g.level < level; i++) run(g, 0.05);
     g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
     for (let i = 0; i < 40 && !g.boss; i++) run(g, 0.05);
     return g;
@@ -456,6 +458,22 @@ describe('the Silencer visits', () => {
     expect(g.boss).toBeNull();
   });
 
+  it('a game started at a visit level gets its visit halfway through that level', () => {
+    const was = DIFF.startLevel;
+    DIFF.startLevel = DIFF.visitFirst;
+    try {
+      const g = headlessGame();
+      g.start();
+      g.wavell.state = 'ground';
+      run(g, 0.2);
+      expect(g.boss).toBeNull();
+      const span = levelStart(DIFF.visitFirst + 1) - levelStart(DIFF.visitFirst);
+      g.score = Math.ceil(span * (DIFF.visitAt + 0.05));
+      for (let i = 0; i < 40 && !g.boss; i++) run(g, 0.05);
+      expect(g.boss?.visitor).toBe(true);
+    } finally { DIFF.startLevel = was; }
+  });
+
   it('the second visit rolls the saw', () => {
     const g = atVisit(DIFF.visitSecond);
     expect(g.boss?.visitPower).toBe('saw');
@@ -482,6 +500,8 @@ describe('the Silencer visits', () => {
       (g as unknown as { loop: number }).loop = 1;
       g.wavell.state = 'ground';
       const s0 = levelStart(DIFF.visitFirst), s1 = levelStart(DIFF.visitFirst + 1);
+      g.score = s0;
+      for (let i = 0; i < 40 && g.level < DIFF.visitFirst; i++) run(g, 0.05);
       g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
       for (let i = 0; i < 40 && !g.boss; i++) run(g, 0.05);
       expect(g.boss?.visitor).toBe(true);
