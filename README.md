@@ -34,7 +34,9 @@ npm start
 
 **To test on a phone**, run `npm run phone` and open the `Network:` address it prints, with the phone on the same Wi-Fi. Use this on networks you trust: anyone on the network can reach the dev server while it runs.
 
-**To start at a later level**, add `?level=N` to the address, for example `?level=10` to go straight to the boss, or `?level=4` to see the boss's first visit, which comes once you have scored 100 points (half of level 4). It lasts for that page only and saves nothing.
+**To start at a later level**, add `?level=N` to the address, for example `?level=10` to go straight to the boss, or `?level=4` to see the boss's first visit, which comes once you have scored 100 points (half of level 4). The score starts at 0, and the level takes as many points as it does in a full game. It lasts for that page only and saves nothing.
+
+**To start bigger**, add `?size=N` (1 to 3, the biggest he grows), for example `?level=9&size=3`. He starts every game that many sizes up: each size is one more hit he can take, and points count more. Like `?level`, it lasts for that page only and saves nothing.
 
 **To check performance on a device**, add `?perf` to the address. The top left corner then shows the frame rate, whether the game draws on every refresh or every other one, the resolution it settled on, whether it went lite, whether it takes the browser for a TV, whether the music is light or has dropped layers because the sound couldn't keep up, and the last key pressed. Add `?lite` to start in the lightest mode, to compare, and `?cpu` to draw without the GPU, as a TV's browser may, to find what is slow.
 

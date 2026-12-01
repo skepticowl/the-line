@@ -83,6 +83,8 @@ interface Span { x0: number; x1: number; shift?: (d: number) => void; end: () =>
 export interface RageWave { x: number; from: number; dir: 1 | -1; side: 1 | -1; delay: number; age: number }
 /** Rage's waves: how many each way, the beat between them (s), their height and width (u). */
 const RAGE_AMP = 50, RAGE_WIDTH = 15;
+/** How fast Rage draws the sparkles in to him (u/s). */
+const RAGE_PULL = 320;
 /** Past his hands, how far the line he holds takes to come back down to rest (u, at size 0). */
 const GRIP_FALL = 17;
 /** The Killerwave comes up with its head at most this far behind him (u). */
@@ -188,7 +190,7 @@ export class Game {
   lineWord = END_WORD;
   /** Times the boss has been beaten this game: each loop starts the levels harder. */
   loop = 0;
-  /** The score this loop started at: levels go by what has been scored since. */
+  /** Where the score counts levels from: each loop carries on the count, so its levels cost like levels 11, 12 and on. */
   private loopBase = 0;
   private bossHush: (() => void) | null = null;
   /** The rolling saw has gone past Wavell. */
@@ -206,6 +208,11 @@ export class Game {
   private urchinClock = 0;
   /** Seconds of clear line still owed before the next threat, on the early levels. */
   private calm = 0;
+  /** A cheat (?size=N): he starts every game this many sizes up. */
+  startSize = 0;
+  /** Seconds since a threat last came in, and how many were out there when last asked (from soloUntil on). */
+  private sinceSpawn = 99;
+  private threatsSeen = 0;
   private wormClock = 0;
   private backClock = 0;
   private bubbleClock = 0;
@@ -341,6 +348,7 @@ export class Game {
     // On the title he has already risen out of the line, or is doing it now.
     if (this.mode === 'title' && this.wavell.alive) this.wavell.hurry();
     else this.wavell.spawn(this.wavell.x);
+    this.wavell.size = Math.min(this.startSize, DIFF.growMax);
     this.morphT = MORPH_TIME;
     this.titleDust = null;
     this.mode = 'play';
@@ -351,6 +359,8 @@ export class Game {
     this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
     this.urchinClock = 0;
     this.calm = 0;
+    this.sinceSpawn = 99;
+    this.threatsSeen = 0;
     this.refluxClock = 0;
     this.sinepedes = [];
     this.herald = null;
@@ -383,13 +393,14 @@ export class Game {
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
-    this.loopBase = 0;
+    // Started at a later level (?level=N), the score still starts at 0 but counts from that level's start.
+    this.loopBase = -levelStart(DIFF.startLevel);
     this.fx.clear();
     this.crumbles = [];
     // The start screen's music carries on, on the same beat and bar, and thins out to
     // level 1's one instrument. Without it, the game's music starts from the first bar.
     if (!this.titleMusic) {
-      this.beat.reset(this.ramp, meterById(audioPrefs.meter));
+      this.beat.reset(this.stage, meterById(audioPrefs.meter));
       sfx.restartMusic();
     }
     this.titleMusic = false;
@@ -530,6 +541,9 @@ export class Game {
 
   /** The level the difficulty ramps read: each loop after beating the boss counts some levels harder. */
   get ramp() { return this.level + this.loop * DIFF.loopBoost; }
+
+  /** How many levels have been played, counting every loop: loop 2's level 1 is stage 11. The tempo and the points a level costs go by it. */
+  get stage() { return this.level + this.loop * DIFF.lastLevel; }
 
   /** The boss is here, or has just been beaten: nothing else comes, and the end of the line crumbles at its own speed. */
   get bossTime() { return this.boss !== null || this.winT > 0 || this.summons !== null; }
@@ -765,6 +779,7 @@ export class Game {
 
     if (this.threatsAround()) this.calm = DIFF.soloGap;
     else this.calm = Math.max(0, this.calm - dt);
+    this.sinceSpawn += dt;
     this.spawnSinepedes(dt);
     this.spawnUrchins(dt);
     this.spawnWorms(dt);
@@ -798,8 +813,9 @@ export class Game {
       if (this.winT <= 0) {
         this.loop++;
         this.visited.clear();
-        this.loopBase = this.levelFrom = this.score;
+        this.levelFrom = this.score;
         this.level = 1;
+        this.loopBase = this.score - levelStart(this.stage);
         this.playTime = 0;
         this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
         // No banner: THE LINE CONTINUES is written along the nearest line behind, right to left.
@@ -813,7 +829,7 @@ export class Game {
       }
     }
     // Level 10 is the last: the boss fight.
-    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.level + 1)) {
+    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.stage + 1)) {
       this.level++;
       this.levelFrom = this.score;
       this.levelUp();
@@ -839,8 +855,9 @@ export class Game {
     if (!k || this.visited.has(this.level) || this.bossTime || this.mode !== 'play' || this.quiet) return;
     // Partway through it (counted from when it began, so a game started at a later level,
     // or jumped to one, gets a visit too), but not with the next level already due.
-    const span = levelStart(this.level + 1) - levelStart(this.level);
-    if (this.score - this.levelFrom < DIFF.visitAt * span || this.score - this.loopBase >= levelStart(this.level + 1)) return;
+    // A level's length goes by the stage: on later loops levels cost more, as levels 11, 12...
+    const span = levelStart(this.stage + 1) - levelStart(this.stage);
+    if (this.score - this.levelFrom < DIFF.visitAt * span || this.score - this.loopBase >= levelStart(this.stage + 1)) return;
     if (!W.alive || !W.onLine || W.state === 'appear' || this.whiplashes.length || this.refluxes.length || this.tidals.length || this.knot || this.raging || this.orca) return;
     this.visited.add(this.level);
     const others = Object.keys(BOSS.powers).filter((p) => !BOSS.powers[p].steps.some((s) => s.fire === 'slam') && BOSS.powers[p].steps.length);
@@ -1230,7 +1247,7 @@ export class Game {
 
   /** On each beat: the music's next beat. */
   private stepBeat() {
-    const hit = this.beat.step(this.ramp);
+    const hit = this.beat.step(this.ramp, this.stage);
     if (!hit) return;
     this.onBeat = true;
     this.cue = this.beat.cueBeats;
@@ -1294,13 +1311,30 @@ export class Game {
       || this.urchins.some((u) => u.standing) || this.whiplashes.length > 0 || this.refluxes.length > 0 || (this.orca?.harmful ?? false);
   }
 
+  /** How many things out there he has to deal with, a Sinepede still on its way included. */
+  private threatCount() {
+    let n = this.herald !== null ? 1 : 0;
+    for (const s of this.sinepedes) if (s.harmful) n++;
+    for (const w of this.worms) if (w.harmful) n++;
+    for (const b of this.bubbles) if (b.harmful) n++;
+    for (const u of this.urchins) if (u.standing) n++;
+    return n + this.whiplashes.length + this.refluxes.length + (this.orca?.harmful ? 1 : 0);
+  }
+
   /**
    * On the early levels threats come one at a time, with a moment of clear line between
-   * them. Their clocks wait meanwhile, so each kind still gets its turn.
+   * them. After that only a few at once (threatMax, rising slowly with the level), and
+   * never two coming in closer together than spawnGap. Their clocks wait meanwhile, so
+   * each kind still gets its turn.
    */
   private canSpawn() {
     if (this.bossTime || this.rageWaves.length > 0 || (this.knot !== null && !this.knot.waiting)) return false;
-    return this.ramp > DIFF.soloUntil || (this.calm <= 0 && !this.threatsAround());
+    if (this.ramp <= DIFF.soloUntil) return this.calm <= 0 && !this.threatsAround();
+    // One more out there than last asked: something just came in, and the gap starts over.
+    const n = this.threatCount();
+    if (n > this.threatsSeen) this.sinceSpawn = 0;
+    this.threatsSeen = n;
+    return this.sinceSpawn >= DIFF.spawnGap && n < Math.floor(at('threatMax', this.ramp));
   }
 
   /**
@@ -1727,12 +1761,25 @@ export class Game {
       // Anywhere around him, behind too.
       this.addSparkle(W.x + rand(-130, 150), Math.random() < 0.5);
     }
+    // Rage draws every sparkle to him, quickly, through the line too.
+    const pull = this.raging && W.alive && W.onLine;
+    const px = W.x, py = L.sample(W.x) - (W.under ? -1 : 1) * 12 * W.scale;
     for (const s of this.sparkles) {
-      // A restless random drift, kept off the line itself.
-      s.vx += rand(-90, 90) * dt;
-      s.vy += rand(-90, 90) * dt;
-      s.vx = clamp(s.vx, -35, 35);
-      s.vy = clamp(s.vy, -25, 25);
+      if (pull) {
+        const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 8);
+        s.vx += ((dx / d) * RAGE_PULL - s.vx) * k;
+        s.vy += ((dy / d) * RAGE_PULL - s.vy) * k;
+        // Never overshooting him.
+        const step = Math.min(1, d / Math.max(1e-6, Math.hypot(s.vx, s.vy) * dt));
+        s.vx *= step; s.vy *= step;
+        s.life = Math.max(s.life, 0.5);
+      } else {
+        // A restless random drift, kept off the line itself.
+        s.vx += rand(-90, 90) * dt;
+        s.vy += rand(-90, 90) * dt;
+        s.vx = clamp(s.vx, -35, 35);
+        s.vy = clamp(s.vy, -25, 25);
+      }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       // A faint trail of glints behind it, more the faster it goes.
@@ -1740,7 +1787,7 @@ export class Game {
         this.fx.spark(s.x + rand(-1, 1), s.y + rand(-1, 1), -s.vx * 0.3 + rand(-5, 5), -s.vy * 0.3 + rand(-5, 5) + 6, rand(0.45, 0.8), sparkleColor(s.gold), 0, 2);
       }
       const g = L.sample(s.x), above = s.y < g;
-      if (Math.abs(s.y - g) < 4) { s.y = g + (above ? -4 : 4); s.vy *= -0.5; }
+      if (!pull && Math.abs(s.y - g) < 4) { s.y = g + (above ? -4 : 4); s.vy *= -0.5; }
       s.life -= dt;
       if (s.x < this.endX + 4) s.life = Math.min(s.life, 0.15);
       if (!W.alive) continue;

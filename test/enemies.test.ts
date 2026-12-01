@@ -1065,7 +1065,7 @@ describe('the game', () => {
 
     it('is one segment at level 1 and gets longer with the level, up to its limit', () => {
       expect(Math.floor(at('sineSegs', 1))).toBe(1);
-      expect([1, 4, 5, 8, 9].map((l) => Math.floor(at('sineSegs', l)))).toEqual([1, 1, 2, 2, 3]);
+      expect([1, 5, 6, 9, 11].map((l) => Math.floor(at('sineSegs', l)))).toEqual([1, 1, 2, 2, 3]);
       expect(Math.floor(at('sineSegs', 500))).toBe(4);
     });
 
@@ -1610,6 +1610,32 @@ describe('the Rage knot', () => {
     expect(g.endX).toBeLessThanOrEqual(g.neon.camX);
     run(g, 0.3);
     expect(g.lead).toBeGreaterThan(0.9);
+  });
+
+  it('draws every sparkle in to him, quickly, from both sides of the line', () => {
+    const g = knotted();
+    g.quiet = true;
+    const W = g.wavell, n = g.neon;
+    // Grabbing it: the knot is still being untied, but the pull has already begun.
+    for (let i = 0; i < 3 * STEPS_PER_SECOND && g.knot?.waiting; i++) g.tick({ ...IDLE, right: true });
+    const spots = [[-120, -40], [-60, 35], [90, -50], [140, 30], [40, 55]];
+    for (const [dx, dy] of spots) {
+      const x = Math.min(W.x + dx, n.camX + n.viewW - 10);
+      g.sparkles.push({ x, y: g.line.sample(x) + dy, vx: 0, vy: 0, life: 5, max: 5, gold: false, p: 0 });
+    }
+    const had = W.sparks + W.size * DIFF.sparksPerSize;
+    run(g, 1);
+    expect(g.sparkles.length).toBe(0);
+    expect(W.sparks + W.size * DIFF.sparksPerSize).toBe(had + spots.length);
+  });
+
+  it('leaves the sparkles drifting when there is no Rage', () => {
+    const g = ready();
+    g.quiet = true;
+    const x = g.wavell.x + 100;
+    g.sparkles.push({ x, y: g.line.sample(x) - 30, vx: 0, vy: 0, life: 5, max: 5, gold: false, p: 0 });
+    run(g, 1);
+    expect(g.sparkles.length).toBe(1);
   });
 
   it('is picked from under the line, and by his bubble', () => {

@@ -424,11 +424,22 @@ describe('the Silencer', () => {
     run(g, 2);
     expect(g.boss).toBeNull();
     expect(g.score).toBeGreaterThan(score + DIFF.bossWinPoints);
+    // Standing still, the end of the line would reach him in the quiet after the fight: give him his full lead, so he lives on into the loop.
+    g.endX = g.wavell.x - DIFF.endLead;
     run(g, 4);
     expect(g.loop).toBe(1);
     expect(g.level).toBe(1);
     expect(g.ramp).toBe(1 + DIFF.loopBoost);
     expect(g.levelLabel).toBe('LOOP 2 · LEVEL 1');
+    // The loop carries on the count: its level 1 costs like a level 11, not like level 1.
+    const s = g.score, cost = levelStart(DIFF.lastLevel + 2) - levelStart(DIFF.lastLevel + 1);
+    expect(cost).toBe(DIFF.levelScore * (DIFF.lastLevel + 1));
+    g.score = s + cost - 1;
+    g.tick(IDLE);
+    expect(g.level).toBe(1);
+    g.score = s + cost;
+    g.tick(IDLE);
+    expect(g.level).toBe(2);
   });
 
   it('after him, the music keeps every layer, no banner shows, and THE LINE CONTINUES goes by on the line behind', () => {
@@ -655,7 +666,8 @@ describe('the Silencer visits', () => {
       g.start();
       (g as unknown as { loop: number }).loop = 1;
       g.wavell.state = 'ground';
-      const s0 = levelStart(DIFF.visitFirst), s1 = levelStart(DIFF.visitFirst + 1);
+      // Loop 2 carries on the count of levels: its level 4 costs like level 14.
+      const s0 = levelStart(DIFF.lastLevel + DIFF.visitFirst), s1 = levelStart(DIFF.lastLevel + DIFF.visitFirst + 1);
       g.score = s0;
       for (let i = 0; i < 40 && g.level < DIFF.visitFirst; i++) run(g, 0.05);
       g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));

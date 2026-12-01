@@ -106,8 +106,89 @@ const BRASS_VOICES = [-6, 6];
 /** How fast each note of the choir sways (Hz): a little apart, so the notes never sway as one. */
 const CHOIR_SWAY = [4.8, 5.3, 5.9];
 
+/**
+ * Notes made once and played back after. The music plays the same few notes over and over
+ * (the same drum hits, the same chord on the strings), and each one built afresh is a handful
+ * of oscillators, filters and gains; played back, it is one buffer and one gain. Epic's
+ * orchestra cost a phone three times what any other style did, and its sound broke up.
+ * A note is made by the very same code, alone, in an OfflineAudioContext, so it sounds the
+ * same; until it is ready, it plays as before.
+ */
+export class NoteCache {
+  private notes = new Map<string, AudioBuffer | null>();
+  private seconds = 0;
+  private making = 0;
+  private turn = 0;
+
+  constructor(readonly ctx: BaseAudioContext) {}
+
+  /** A note already made, or null; asks for it to be made if it isn't yet. */
+  get(key: string, seconds: number, light: boolean, make: (s: Synth) => void): AudioBuffer | null {
+    const have = this.notes.get(key);
+    if (have !== undefined) {
+      // Played again: to the back of the queue, so the notes let go are the ones unheard longest.
+      this.notes.delete(key);
+      this.notes.set(key, have);
+      return have;
+    }
+    if (this.making >= CACHE_MAKING || seconds > CACHE_LONGEST || typeof OfflineAudioContext === 'undefined') return null;
+    for (const [old, buf] of this.notes) {
+      if (this.seconds + seconds <= CACHE_SECONDS) break;
+      if (!buf) continue; // still being made
+      this.notes.delete(old);
+      this.seconds -= buf.duration;
+    }
+    this.notes.set(key, null);
+    this.seconds += seconds;
+    this.making++;
+    const sr = this.ctx.sampleRate, off = new OfflineAudioContext(1, Math.ceil(seconds * sr), sr);
+    const s = new Synth(off, off.destination);
+    s.light = light;
+    make(s);
+    off.startRendering()
+      .then((buf) => { this.notes.set(key, buf); })
+      .catch(() => { this.notes.delete(key); this.seconds -= seconds; })
+      .finally(() => { this.making--; });
+    return null;
+  }
+
+  /** Which version of a note with noise in it plays next, so a drum doesn't hit exactly the same every time. */
+  variant() { return this.turn = (this.turn + 1) % CACHE_VARIANTS; }
+
+  /** Resolves once every note asked for so far is made (for measuring). */
+  async settled() { while (this.making > 0) await new Promise((r) => setTimeout(r, 10)); }
+}
+
+/** How many notes are made at once, the longest one made (s), and how much sound is kept in all (s): 150 s is about 29 MB. Past that, the notes unheard longest are let go. */
+const CACHE_MAKING = 3, CACHE_LONGEST = 5, CACHE_SECONDS = 150;
+/** How many versions of a note with noise in it (a drum) are made. */
+const CACHE_VARIANTS = 3;
+
 /** The instruments every style plays: drums, plucked strings, keys, pads and plain tones. */
 export class Synth {
+  /** Where notes are kept once made (see NoteCache). None: every note is built as it plays. */
+  cache: NoteCache | null = null;
+
+  /**
+   * Plays a note from the cache if it has been made (true); if not, asks for it and returns
+   * false, and the caller plays it as before. kind and args name the note (all but its time
+   * and volume); make plays it at time 0 and full volume on another Synth; vol scales it.
+   */
+  private recorded(at: number, vol: number, seconds: number, kind: string, args: unknown[], make: (s: Synth) => void, noisy = false) {
+    const cache = this.cache;
+    if (!cache || vol <= 0) return false;
+    const named = JSON.stringify(args, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v));
+    const key = `${kind}${this.light ? '-light' : ''}${noisy ? `#${cache.variant()}` : ''}:${named}`;
+    const buf = cache.get(key, seconds, this.light, make);
+    if (!buf) return false;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = buf;
+    g.gain.value = vol;
+    src.connect(g).connect(this.out);
+    src.start(Math.max(0, at));
+    return true;
+  }
+
   private noiseBuf: AudioBuffer | null = null;
   /**
    * The light orchestra, for a TV or a slow device: a string section, a choir's note and a
@@ -123,7 +204,7 @@ export class Synth {
   private plucks = new Map<string, AudioBuffer>();
 
   /** Where its notes go. Music moves it to a new fader each time the music starts again. */
-  constructor(readonly ctx: AudioContext, public out: AudioNode) {}
+  constructor(readonly ctx: BaseAudioContext, public out: AudioNode) {}
 
   private get noise() {
     if (!this.noiseBuf) {
@@ -156,6 +237,7 @@ export class Synth {
   /** A drum's thump: a tone that drops fast. */
   kick(at: number, vol = 1, o: { from?: number; to?: number; decay?: number; wave?: OscillatorType } = {}) {
     const { from = 140, to = 44, decay = 0.09, wave = 'sine' } = o, end = at + decay * 6;
+    if (this.recorded(at, vol, decay * 6, 'kick', [o], (s) => s.kick(0, 1, o))) return;
     const osc = this.ctx.createOscillator();
     osc.type = wave;
     osc.frequency.setValueAtTime(from, at);
@@ -168,6 +250,7 @@ export class Synth {
   /** A snare or a brush: noise through a band, with a little tone under it. */
   snare(at: number, vol = 1, o: { band?: number; decay?: number; tone?: number } = {}) {
     const { band = 1800, decay = 0.05, tone = 0.4 } = o, end = at + decay * 6;
+    if (this.recorded(at, vol, Math.max(decay * 6, tone > 0 ? 0.2 : 0), 'snare', [o], (s) => s.snare(0, 1, o), true)) return;
     const f = this.ctx.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = band;
@@ -186,6 +269,7 @@ export class Synth {
 
   /** A hi-hat or a shaker: a short hiss up high. */
   hat(at: number, vol = 1, decay = 0.02, freq = 7500) {
+    if (this.recorded(at, vol, decay * 6, 'hat', [decay, freq], (s) => s.hat(0, 1, decay, freq), true)) return;
     const f = this.ctx.createBiquadFilter(), end = at + decay * 6;
     f.type = 'highpass';
     f.frequency.value = freq;
@@ -220,6 +304,7 @@ export class Synth {
 
   /** A woodblock or a rim: a very short, hollow tone. A longer decay makes a temple block. */
   block(at: number, vol = 1, freq = 900, decay = 0.018) {
+    if (this.recorded(at, vol, decay * 7, 'block', [freq, decay], (s) => s.block(0, 1, freq, decay))) return;
     const osc = this.ctx.createOscillator(), end = at + decay * 7;
     osc.frequency.value = freq;
     osc.connect(this.hit(at, vol, 0.001, decay, end));
@@ -442,6 +527,7 @@ export class Synth {
    * the mallet under it.
    */
   timpani(at: number, freq: number, vol: number, ring = 1.2) {
+    if (this.recorded(at, vol, ring * 4, 'timpani', [freq, ring], (s) => s.timpani(0, freq, 1, ring))) return;
     const ctx = this.ctx;
     for (const [mult, level, decay] of [[1, 1, ring], [1.5, 0.35, ring * 0.5], [2, 0.18, ring * 0.35]] as const) {
       // Each partial stops when it has died away (to 2%), the higher ones well before the note.
@@ -542,6 +628,7 @@ export class Synth {
    * "bwah"; a slow vibrato on long notes.
    */
   brass(at: number, freq: number, dur: number, vol: number, bright = 0) {
+    if (this.recorded(at, vol, dur + 0.6, 'brass', [freq, dur, bright], (s) => s.brass(0, freq, dur, 1, bright))) return;
     const ctx = this.ctx, end = at + dur + 0.6;
     const f = ctx.createBiquadFilter(), g = ctx.createGain();
     const open = freq * (3 + 5 * bright), rest = freq * (2 + 3 * bright);
@@ -590,6 +677,7 @@ export class Synth {
    */
   section(at: number, freq: number, dur: number, vol: number, o: { cutoff?: number; bow?: number; tremolo?: number } = {}) {
     const { cutoff = 2500, bow = 0.12, tremolo = 0 } = o, ctx = this.ctx, end = at + dur + 0.8;
+    if (this.recorded(at, vol, dur + 0.8, 'section', [freq, dur, o], (s) => s.section(0, freq, dur, 1, o))) return;
     const f = ctx.createBiquadFilter(), g = ctx.createGain();
     f.type = 'lowpass';
     f.frequency.value = cutoff;
@@ -647,6 +735,7 @@ export class Synth {
 
   /** A crash cymbal: a splash of bright noise ringing away. */
   crash(at: number, vol: number) {
+    if (this.recorded(at, vol, 3, 'crash', [], (s) => s.crash(0, 1))) return;
     const f = this.ctx.createBiquadFilter();
     f.type = 'highpass';
     f.frequency.value = 3000;
@@ -661,6 +750,7 @@ export class Synth {
    * voices a little apart are what makes it many singers.
    */
   choir(at: number, freqs: readonly number[], dur: number, vol: number) {
+    if (this.recorded(at, vol, dur + 1.5, 'choir', [freqs, dur], (s) => s.choir(0, freqs, dur, 1))) return;
     const ctx = this.ctx, end = at + dur + 1.5, g = ctx.createGain(), swell = Math.min(dur * 0.4, 0.6);
     g.gain.setValueAtTime(0, at);
     g.gain.linearRampToValueAtTime((vol / freqs.length) * this.fill(CHOIR_VOICES), at + swell);
@@ -702,6 +792,7 @@ export class Synth {
 
   /** A glockenspiel: a bright, struck bar, its high partial dying first. */
   glock(at: number, freq: number, vol: number) {
+    if (this.recorded(at, vol, 3, 'glock', [freq], (s) => s.glock(0, freq, 1))) return;
     for (const [mult, level, decay] of [[1, 1, 0.5], [2.76, 0.35, 0.12], [5.4, 0.15, 0.05]] as const) {
       const osc = this.ctx.createOscillator();
       osc.frequency.value = freq * mult;
@@ -963,6 +1054,7 @@ export class Music {
     this.bus.connect(dest);
     this.synth = new Synth(ctx, this.input);
     this.synth.light = this.lightOn;
+    this.synth.cache = new NoteCache(ctx);
     this.newRun();
     this.route();
   }
