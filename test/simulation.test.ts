@@ -1,7 +1,7 @@
 // Plays the real game with scripted keys. The animation lab's scrubbing and live tuning
 // rely on the simulation being exact: same seed and same keys, same game.
 
-import { DIFF, levelStart } from '../src/data/difficulty';
+import { DIFF, at, levelStart } from '../src/data/difficulty';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Controls, Input } from '../src/core/input';
 import { sfx } from '../src/core/sfx';
@@ -65,6 +65,42 @@ beforeEach(() => {
 afterEach(() => {
   Math.random = fileRandom;
   vi.unstubAllGlobals();
+});
+
+describe('how many threats at once', () => {
+  it.each([4, 7, 9])('at level %i, never more than threatMax out at once, nor two coming in within spawnGap', (level) => {
+    const keep = { startLevel: DIFF.startLevel, orcaLevel: DIFF.orcaLevel };
+    DIFF.startLevel = level;
+    DIFF.orcaLevel = 99; // the Orca comes on its own clock, apart from the others
+    try {
+      for (let seed = 1; seed <= 4; seed++) {
+        Math.random = seeded(seed);
+        const g = headlessGame();
+        g.start();
+        const W = g.wavell as unknown as { hurt(): void; kill(): void };
+        W.hurt = () => {};
+        W.kill = () => {};
+        const most = Math.floor(at('threatMax', level));
+        const count = () => (g as unknown as { threatCount(): number }).threatCount();
+        let since = 99, last = 0;
+        for (let i = 0; i < 90 * STEPS_PER_SECOND; i++) {
+          g.score = 0;
+          g.tick({ ...IDLE, right: true });
+          since += 1 / STEPS_PER_SECOND;
+          const n = count();
+          expect(n).toBeLessThanOrEqual(most);
+          // A Sinepede called ahead of time is already counted, so it coming in adds none.
+          if (n > last) {
+            expect(since).toBeGreaterThanOrEqual(DIFF.spawnGap - 0.02);
+            since = 0;
+          }
+          last = n;
+        }
+      }
+    } finally {
+      Object.assign(DIFF, keep);
+    }
+  });
 });
 
 describe('the simulation', () => {
@@ -885,6 +921,23 @@ describe('progress', () => {
     expect(g.level).toBe(4);
     for (let i = 0; i < 40; i++) { g.score = levelStart(DIFF.lastLevel + 5); g.tick(IDLE); }
     expect(g.level).toBe(DIFF.lastLevel);
+  });
+
+  it('started at a later level, needs only that level\'s points to go up', () => {
+    const was = DIFF.startLevel;
+    DIFF.startLevel = 9;
+    try {
+      const g = headlessGame();
+      g.start();
+      expect(g.level).toBe(9);
+      expect(g.score).toBe(0);
+      g.score = levelStart(10) - levelStart(9) - 1;
+      g.tick(IDLE);
+      expect(g.level).toBe(9);
+      g.score++;
+      g.tick(IDLE);
+      expect(g.level).toBe(10);
+    } finally { DIFF.startLevel = was; }
   });
 
   it('writes each new level along the line behind, going by right to left, THE SILENCER at the last', () => {

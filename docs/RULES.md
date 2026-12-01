@@ -60,7 +60,7 @@ Wavell has one life, and his size is his armour. The game ends when he is hit wi
 
 ### The end of the line
 
-- It crumbles in at 40 u/s at level 1, +3 u/s per level, up to 80 u/s. During the boss fight it crumbles at 60 u/s.
+- It crumbles in at 40 u/s at level 1, +2 u/s per level, up to 80 u/s. During the boss fight it crumbles at 60 u/s.
 - Wavell can build a lead of at most 240 u. A gauge under the size counter shows what is left; it reads full while a wiped Whiplash holds the end off the screen.
 - After (re)spawning, the end waits 1.6 s before it moves.
 - If it reaches Wavell he burns away along his outline, whatever his size. A creature it reaches burns the same way: the break crosses it at the speed the end crumbles in, and the end carries on from its far side.
@@ -103,18 +103,18 @@ There are six threats. Each has one clear rule and one sound that matches its sh
 
 | Threat | Where it is | Answer | First appears | How often (level 1 → limit) |
 | --- | --- | --- | --- | --- |
-| **Sinepede** | Crawls along the line as crests above and troughs below | The right attack for the segment facing you, one segment at a time | From level 2, 1.75 s into it | Every 4.25 s → 1.8 s (−0.26 s/level) |
-| **Worm** | Crawls underneath, sagging the line | Pull it, from either side | After 10 s of play | Every 6.6 s → 2.6 s (−0.3 s/level) |
-| **Bubble Burst** | Blisters out of either side, swells and bursts | Pop it early with the right attack, or keep clear | After 6 s of play | Every 5.15 s → 2.4 s (−0.26 s/level) |
-| **Disturchin** | Stays still, on both sides of the line | Pull it, or wait it out | After 14 s of play | Every 7 s → 3.5 s (−0.3 s/level) |
-| **Line reflux** | Runs parallel to the line on one side, half Wavell's height away | Be on the other side | After 5 s of play | 29% chance every 3 s, +3%/level |
-| **Whiplash** | Rolls in from behind | Float over it, or turn and answer it | From level 3, after 22 s of play | 35% chance every 4 s, +4%/level |
+| **Sinepede** | Crawls along the line as crests above and troughs below | The right attack for the segment facing you, one segment at a time | From level 2, 1.75 s into it | Every 4.25 s → 1.8 s (−0.18 s/level) |
+| **Worm** | Crawls underneath, sagging the line | Pull it, from either side | After 10 s of play | Every 6.6 s → 2.6 s (−0.2 s/level) |
+| **Bubble Burst** | Blisters out of either side, swells and bursts | Pop it early with the right attack, or keep clear | After 6 s of play | Every 5.15 s → 2.4 s (−0.18 s/level) |
+| **Disturchin** | Stays still, on both sides of the line | Pull it, or wait it out | After 14 s of play | Every 7 s → 3.5 s (−0.2 s/level) |
+| **Line reflux** | Runs parallel to the line on one side, half Wavell's height away | Be on the other side | After 5 s of play | 29% chance every 3 s, +2%/level |
+| **Whiplash** | Rolls in from behind | Float over it, or turn and answer it | From level 3, after 22 s of play | 35% chance every 4 s, +2.5%/level |
 
 ### Sinepede
 
 - The basic enemy. Each segment is half a wave; segments alternate crest and trough.
 - It comes from level 2 on: level 1 has none. Its clock only starts then, so the first one comes 1.75 s into level 2.
-- Length: 1 segment at level 1, +0.25 per level (rounded down), up to 4: 1 segment on levels 2–4, 2 on levels 5–8, 3 on level 9. Wrong attacks can grow it to 8.
+- Length: 1 segment at level 1, +0.2 per level (rounded down), up to 4: 1 segment on levels 2–5 and 2 on levels 6–9. 3 only come on later loops. Wrong attacks can grow it to 8.
 - Speed 90 u/s. Its clock runs at 40% while Wavell is not walking.
 - **Heard before it is seen**: it is called 2 beats before it comes in, and its hum starts then, fading in. With the beat on, it is called 2 beats before a cue beat it may take, and it takes that beat. With the beat off, it comes in 1.6 s after it is called. On the levels where threats come one at a time, nothing else comes in while one is on its way.
 - The right attack cancels the facing segment and sends a ripple on, and what is left of it is set back a little (knockback 150, about 30 u), so even a long one can be worn down. The wrong one throws it back (knockback 650) and adds a segment at the far end.
@@ -129,15 +129,15 @@ There are six threats. Each has one clear rule and one sound that matches its sh
 
 ### Bubble Burst
 
-- It appears on Wavell's side 65% of the time. Time to burst: 1.74 s at level 1, −0.045 s per level, down to 1.1 s.
+- It appears on Wavell's side 65% of the time. Time to burst: 1.74 s at level 1, −0.03 s per level, down to 1.1 s.
 - Its spray makes him dizzy. The wrong attack makes it swell and burst sooner, with a bubbling blub. Walking into it on his side of the line pops it but still leaves him dizzy; on the other side he walks by it.
 - Popped by the right attack, it leaves its 2 sparkles. Walked into, it leaves none.
 - **From level 6**, half of them float off the line partway and burst after 1.6 s in the air. Attacks along the line can't reach those, and a fed one is too heavy to fly. The spray pops his bubble, and leaves him dizzy if he is on the line under it.
 
 ### Disturchin
 
-- It comes up 185–205 u ahead of Wavell at level 1, 8 u closer each level, down to 110–130 u, but always further than he can walk in its warning, and never past the right of the screen (at least 20 u inside it), and never on a Rage knot (it tries again on a later beat). It is always to the right of him, even when he has turned round: never behind him, where the end of the line is.
-- It starts as a fuzz on the line (warning 1.6 s at level 1, −0.1 s per level, down to 0.8 s), then bursts out in spikes for 1 s. With the beat on, the warning is whole beats: 2 beats on levels 1–5, 1 beat from level 6.
+- It comes up 185–205 u ahead of Wavell at level 1, 6 u closer each level, down to 110–130 u, but always further than he can walk in its warning, and never past the right of the screen (at least 20 u inside it), and never on a Rage knot (it tries again on a later beat). It is always to the right of him, even when he has turned round: never behind him, where the end of the line is.
+- It starts as a fuzz on the line (warning 1.6 s at level 1, −0.07 s per level, down to 0.8 s), then bursts out in spikes for 1 s. With the beat on, the warning is whole beats: 2 beats on levels 1–6, 1 beat from level 7.
 - The opposite-sides rule doesn't apply: **a pull always kills it and a wipe always feeds it.**
 - Each wipe bounces it back (knockback 250), restarts its time with 0.5 s more, makes it bigger and takes one more pull. Dots show how many are left.
 - **Walking into its spikes**, on either side of the line, hits him (he loses a size, or the game with none left) and throws him back out of them (knockback 300), the way he came.
@@ -156,7 +156,8 @@ There are six threats. Each has one clear rule and one sound that matches its sh
 
 ### Order on the line
 
-- **Up to level 3**, threats come one at a time, with 1 s of clear line between them. From level 4 they overlap.
+- **Up to level 3**, threats come one at a time, with 1 s of clear line between them.
+- **From level 4** they overlap, but at most 2 are out at once (2 at level 1, +0.1 per level rounded down, up to 4: 2 on every level of the first loop, 3 from the ninth level of the second), and two never come in less than 0.8 s apart. A Sinepede counts from when it is called. The Orca comes on its own clock, outside this count.
 - Enemies on the line never overlap. Crawlers queue behind whatever is ahead; a Disturchin or Bubble Burst only appears where there is room. A thrown-back enemy stops at the next one or shoves it along. One on its way out (fading, sinking, melting, or a Disturchin pulling its spikes in) keeps its room until it has gone.
 - The Whiplash and Reflux are waves in the line, so they pass through the others. A bubble in the air is off the line.
 
@@ -196,8 +197,8 @@ Level 10 is the boss fight. On reaching it, every enemy on the line sinks, and T
 ### Beating him
 
 - He melts flat into the line (1.4 s), and one huge hump rolls away to the right, with 250 base points. No text shows.
-- After 3.5 s of quiet line, the levels start over at level 1 on the next loop, with a screen shake and no banner: THE LINE CONTINUES is written in the title's hand by the nearest of the two lines behind the game, going by from right to left at 40 u/s (its letters about 20 u high). The letters are that line itself, as faint as the rest of it. The score carries on, and levels go by what is scored since the loop started.
-- **Each loop counts 2 levels harder** for every ramp (crumble speed, spawn rates, tempo and so on): loop 2's level 1 plays like level 3. The level gates (Whiplashes, threats overlapping, two enemies a bar, floating bubbles) use the same harder level.
+- After 3.5 s of quiet line, the levels start over at level 1 on the next loop, with a screen shake and no banner: THE LINE CONTINUES is written in the title's hand by the nearest of the two lines behind the game, going by from right to left at 40 u/s (its letters about 20 u high). The letters are that line itself, as faint as the rest of it. The score carries on, and so does the count of levels: loop 2's level 1 costs like a level 11 (see [Levels](#levels)).
+- **Each loop counts 2 levels harder** for every ramp (crumble speed, spawn rates and so on): loop 2's level 1 plays like level 3. The tempo is the exception: it carries on from the boss (see [The beat](#the-beat)). The level gates (Whiplashes, threats overlapping, two enemies a bar, floating bubbles) use the same harder level.
 - The music keeps going with all its layers: from the second loop on, every level plays them all (seven for Epic).
 - **The time signature changes at random**: each new loop picks another one of the six (2/4, 3/4, 4/4, 5/4, 6/8, 7/8), different from the one playing, from the next bar. The audio menu can still change it. A new game starts in the one picked in the audio menu.
 - The HUD shows the loop: LOOP 2 · LEVEL 1.
@@ -261,7 +262,7 @@ Every score is multiplied by 1 + half Wavell's size: ×1 at no size, ×1.5, ×2,
 
 ### Levels
 
-- There are 10 levels. Each level costs 50 points more than the one before: level 2 starts at 50 points, level 3 at 150, level 4 at 300, level 5 at 500, level 6 at 750, level 7 at 1050, level 8 at 1400, level 9 at 1800 and level 10 at 2250. On later loops these count from the score the loop started at.
+- There are 10 levels. Each level costs 50 points more than the one before: level 2 starts at 50 points, level 3 at 150, level 4 at 300, level 5 at 500, level 6 at 750, level 7 at 1050, level 8 at 1400, level 9 at 1800 and level 10 at 2250. Later loops carry on the count, as if the levels went on past 10: loop 2's level 1 costs 550 points (like a level 11), its level 2 costs 600, and so on up to 950 for its level 9; loop 3's level 1 costs 1050.
 - A level-up shakes the screen and plays the level sound. There is no banner: the nearest of the two lines behind the game writes LEVEL 2, LEVEL 3 and so on (at level 10, the boss fight: THE SILENCER) in the title's hand, going by from right to left at 40 u/s, the same way as THE LINE CONTINUES after the boss. A new word replaces one still going by.
 - Level 10 is the last: the boss fight (see [The boss](#the-boss-the-silencer)). Beating him starts the levels over on the next loop, 2 levels harder.
 - The best score is saved in the browser.
@@ -272,17 +273,18 @@ Anything that gets harder is a ramp: a value at level 1, a change per level and 
 
 | Ramp | Level 1 | Per level | Limit |
 | --- | --- | --- | --- |
-| End of the line speed | 40 u/s | +3 | 80 u/s |
-| Tempo | 75 BPM | +2 | 120 BPM |
-| Sinepede segments | 1 | +0.25 | 4 |
-| Disturchin warning | 1.6 s | −0.1 | 0.8 s |
-| Disturchin distance ahead | 185 u | −8 | 110 u |
-| Bubble Burst time to burst | 1.74 s | −0.045 | 1.1 s |
-| Whiplash chance per roll | 35% | +4% | 100% |
-| Reflux chance per roll | 29% | +3% | 100% |
+| End of the line speed | 40 u/s | +2 | 80 u/s |
+| Tempo | 70 BPM | +2 | 120 BPM |
+| Sinepede segments | 1 | +0.2 | 4 |
+| Disturchin warning | 1.6 s | −0.07 | 0.8 s |
+| Disturchin distance ahead | 185 u | −6 | 110 u |
+| Bubble Burst time to burst | 1.74 s | −0.03 | 1.1 s |
+| Whiplash chance per roll | 35% | +2.5% | 100% |
+| Reflux chance per roll | 29% | +2% | 100% |
+| Threats out at once (from level 4) | 2 | +0.1 | 4 |
 | Music layers (one instrument per level; all from loop 2 on) | 1 | +1 | 5 (7 for Epic) |
 
-Spawn intervals are in the [Enemies](#enemies-and-hazards) table. Other level gates: Sinepedes come from level 2, Whiplashes from level 3, threats overlap from level 4, enemies come on two beats per bar from level 6, and Bubble Bursts float off from level 6.
+Spawn intervals are in the [Enemies](#enemies-and-hazards) table. Other level gates: Sinepedes come from level 2, Whiplashes from level 3, threats overlap from level 4 (at most 2 at once on the first loop), enemies come on two beats per bar from level 7, and Bubble Bursts float off from level 6.
 
 ## Music, beat and sound
 
@@ -292,10 +294,10 @@ The game has no recorded soundtrack. Web Audio synthesizes every note as the gam
 
 - The beat is on by default (first knob of the Beat group in the difficulty editor).
 - The whole world runs at BPM / 75, so everything stays the same length in beats. At 75 BPM the walk cycle is exactly half a beat.
-- The tempo starts at 75 BPM, rises 2 BPM per level up to 120, and only changes at the start of a bar. After the boss, each loop switches to another time signature at random.
+- The tempo starts at 70 BPM, rises 2 BPM per level up to 120 (so the first levels run a little slower than the base 75, and level 9 plays at 86), and only changes at the start of a bar. After the boss it does not start over: loop 2's level 1 plays at 90 BPM (one step past the boss's 88), and from there it rises 1 BPM per level, on through every loop (loop 2's level 9 at 98, loop 3's level 1 at 100), up to 120. After the boss, each loop switches to another time signature at random.
 - The beat is counted in simulation steps (96 steps of 1/120 s per beat), never on a clock, so replays are exact.
 - The line lights up on each beat, brighter on the first beat of a bar, so the beat can be seen with the sound off.
-- **Enemies come in on the beat**: on the last beat of the bar, and from level 6 also on the beat half a bar before it. That is never more than two per bar. Kinds take turns: the one furthest past its due time goes next. A Sinepede is called 2 beats ahead of its cue beat, so its hum is heard first.
+- **Enemies come in on the beat**: on the last beat of the bar, and from level 7 also on the beat half a bar before it. That is never more than two per bar. Kinds take turns: the one furthest past its due time goes next. A Sinepede is called 2 beats ahead of its cue beat, so its hum is heard first.
 - **Enemy actions wait for the beat**: a Disturchin's spikes, a Whiplash or Reflux setting off, a Bubble Burst letting go or bursting. Warnings and fuses last whole beats.
 - **Time signature** (2/4, 3/4, 4/4, 5/4, 6/8 or 7/8, from the audio menu) sets the beats per bar. A change waits for the next bar.
 - **The tempo counts quarter notes.** In 2/4 to 5/4 a beat is a quarter. In 6/8 and 7/8 a beat is an eighth note:

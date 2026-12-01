@@ -177,7 +177,7 @@ export class Game {
   lineWord = END_WORD;
   /** Times the boss has been beaten this game: each loop starts the levels harder. */
   loop = 0;
-  /** The score this loop started at: levels go by what has been scored since. */
+  /** Where the score counts levels from: each loop carries on the count, so its levels cost like levels 11, 12 and on. */
   private loopBase = 0;
   private bossHush: (() => void) | null = null;
   /** The rolling saw has gone past Wavell. */
@@ -195,6 +195,11 @@ export class Game {
   private urchinClock = 0;
   /** Seconds of clear line still owed before the next threat, on the early levels. */
   private calm = 0;
+  /** A cheat (?size=N): he starts every game this many sizes up. */
+  startSize = 0;
+  /** Seconds since a threat last came in, and how many were out there when last asked (from soloUntil on). */
+  private sinceSpawn = 99;
+  private threatsSeen = 0;
   private wormClock = 0;
   private backClock = 0;
   private bubbleClock = 0;
@@ -319,6 +324,7 @@ export class Game {
     // On the title he has already risen out of the line, or is doing it now.
     if (this.mode === 'title' && this.wavell.alive) this.wavell.hurry();
     else this.wavell.spawn(this.wavell.x);
+    this.wavell.size = Math.min(this.startSize, DIFF.growMax);
     this.morphT = MORPH_TIME;
     this.titleDust = null;
     this.mode = 'play';
@@ -329,6 +335,8 @@ export class Game {
     this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
     this.urchinClock = 0;
     this.calm = 0;
+    this.sinceSpawn = 99;
+    this.threatsSeen = 0;
     this.refluxClock = 0;
     this.sinepedes = [];
     this.herald = null;
@@ -358,13 +366,14 @@ export class Game {
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
-    this.loopBase = 0;
+    // Started at a later level (?level=N), the score still starts at 0 but counts from that level's start.
+    this.loopBase = -levelStart(DIFF.startLevel);
     this.fx.clear();
     this.crumbles = [];
     // The start screen's music carries on, on the same beat and bar, and thins out to
     // level 1's one instrument. Without it, the game's music starts from the first bar.
     if (!this.titleMusic) {
-      this.beat.reset(this.ramp, meterById(audioPrefs.meter));
+      this.beat.reset(this.stage, meterById(audioPrefs.meter));
       sfx.restartMusic();
     }
     this.titleMusic = false;
@@ -477,6 +486,9 @@ export class Game {
 
   /** The level the difficulty ramps read: each loop after beating the boss counts some levels harder. */
   get ramp() { return this.level + this.loop * DIFF.loopBoost; }
+
+  /** How many levels have been played, counting every loop: loop 2's level 1 is stage 11. The tempo and the points a level costs go by it. */
+  get stage() { return this.level + this.loop * DIFF.lastLevel; }
 
   /** The boss is here, or has just been beaten: nothing else comes, and the end of the line crumbles at its own speed. */
   get bossTime() { return this.boss !== null || this.winT > 0; }
@@ -708,6 +720,7 @@ export class Game {
 
     if (this.threatsAround()) this.calm = DIFF.soloGap;
     else this.calm = Math.max(0, this.calm - dt);
+    this.sinceSpawn += dt;
     this.spawnSinepedes(dt);
     this.spawnUrchins(dt);
     this.spawnWorms(dt);
@@ -739,8 +752,8 @@ export class Game {
       this.winT -= dt;
       if (this.winT <= 0) {
         this.loop++;
-        this.loopBase = this.score;
         this.level = 1;
+        this.loopBase = this.score - levelStart(this.stage);
         this.playTime = 0;
         this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
         // No banner: THE LINE CONTINUES is written along the nearest line behind, right to left.
@@ -754,7 +767,7 @@ export class Game {
       }
     }
     // Level 10 is the last: the boss fight.
-    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.level + 1)) {
+    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.stage + 1)) {
       this.level++;
       this.levelUp();
       if (DIFF.lifeEvery > 0 && this.level % DIFF.lifeEvery === 0) this.lives++;
@@ -1046,7 +1059,7 @@ export class Game {
 
   /** On each beat: the music's next beat. */
   private stepBeat() {
-    const hit = this.beat.step(this.ramp);
+    const hit = this.beat.step(this.ramp, this.stage);
     if (!hit) return;
     this.onBeat = true;
     this.cue = this.beat.cueBeats;
@@ -1110,13 +1123,30 @@ export class Game {
       || this.urchins.some((u) => u.standing) || this.whiplashes.length > 0 || this.refluxes.length > 0 || (this.orca?.harmful ?? false);
   }
 
+  /** How many things out there he has to deal with, a Sinepede still on its way included. */
+  private threatCount() {
+    let n = this.herald !== null ? 1 : 0;
+    for (const s of this.sinepedes) if (s.harmful) n++;
+    for (const w of this.worms) if (w.harmful) n++;
+    for (const b of this.bubbles) if (b.harmful) n++;
+    for (const u of this.urchins) if (u.standing) n++;
+    return n + this.whiplashes.length + this.refluxes.length + (this.orca?.harmful ? 1 : 0);
+  }
+
   /**
    * On the early levels threats come one at a time, with a moment of clear line between
-   * them. Their clocks wait meanwhile, so each kind still gets its turn.
+   * them. After that only a few at once (threatMax, rising slowly with the level), and
+   * never two coming in closer together than spawnGap. Their clocks wait meanwhile, so
+   * each kind still gets its turn.
    */
   private canSpawn() {
     if (this.bossTime || this.rageWaves.length > 0 || (this.knot !== null && !this.knot.waiting)) return false;
-    return this.ramp > DIFF.soloUntil || (this.calm <= 0 && !this.threatsAround());
+    if (this.ramp <= DIFF.soloUntil) return this.calm <= 0 && !this.threatsAround();
+    // One more out there than last asked: something just came in, and the gap starts over.
+    const n = this.threatCount();
+    if (n > this.threatsSeen) this.sinceSpawn = 0;
+    this.threatsSeen = n;
+    return this.sinceSpawn >= DIFF.spawnGap && n < Math.floor(at('threatMax', this.ramp));
   }
 
   /**
