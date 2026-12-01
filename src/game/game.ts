@@ -82,6 +82,8 @@ interface Span { x0: number; x1: number; shift?: (d: number) => void; end: () =>
 export interface RageWave { x: number; from: number; dir: 1 | -1; side: 1 | -1; delay: number; age: number }
 /** Rage's waves: how many each way, the beat between them (s), their height and width (u). */
 const RAGE_AMP = 50, RAGE_WIDTH = 15;
+/** How fast Rage draws the sparkles in to him (u/s). */
+const RAGE_PULL = 320;
 /** Past his hands, how far the line he holds takes to come back down to rest (u, at size 0). */
 const GRIP_FALL = 17;
 /** The Killerwave comes up with its head at most this far behind him (u). */
@@ -1543,12 +1545,25 @@ export class Game {
       // Anywhere around him, behind too.
       this.addSparkle(W.x + rand(-130, 150), Math.random() < 0.5);
     }
+    // Rage draws every sparkle to him, quickly, through the line too.
+    const pull = this.raging && W.alive && W.onLine;
+    const px = W.x, py = L.sample(W.x) - (W.under ? -1 : 1) * 12 * W.scale;
     for (const s of this.sparkles) {
-      // A restless random drift, kept off the line itself.
-      s.vx += rand(-90, 90) * dt;
-      s.vy += rand(-90, 90) * dt;
-      s.vx = clamp(s.vx, -35, 35);
-      s.vy = clamp(s.vy, -25, 25);
+      if (pull) {
+        const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 8);
+        s.vx += ((dx / d) * RAGE_PULL - s.vx) * k;
+        s.vy += ((dy / d) * RAGE_PULL - s.vy) * k;
+        // Never overshooting him.
+        const step = Math.min(1, d / Math.max(1e-6, Math.hypot(s.vx, s.vy) * dt));
+        s.vx *= step; s.vy *= step;
+        s.life = Math.max(s.life, 0.5);
+      } else {
+        // A restless random drift, kept off the line itself.
+        s.vx += rand(-90, 90) * dt;
+        s.vy += rand(-90, 90) * dt;
+        s.vx = clamp(s.vx, -35, 35);
+        s.vy = clamp(s.vy, -25, 25);
+      }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       // A faint trail of glints behind it, more the faster it goes.
@@ -1556,7 +1571,7 @@ export class Game {
         this.fx.spark(s.x + rand(-1, 1), s.y + rand(-1, 1), -s.vx * 0.3 + rand(-5, 5), -s.vy * 0.3 + rand(-5, 5) + 6, rand(0.45, 0.8), sparkleColor(s.gold), 0, 2);
       }
       const g = L.sample(s.x), above = s.y < g;
-      if (Math.abs(s.y - g) < 4) { s.y = g + (above ? -4 : 4); s.vy *= -0.5; }
+      if (!pull && Math.abs(s.y - g) < 4) { s.y = g + (above ? -4 : 4); s.vy *= -0.5; }
       s.life -= dt;
       if (s.x < this.endX + 4) s.life = Math.min(s.life, 0.15);
       if (!W.alive) continue;
