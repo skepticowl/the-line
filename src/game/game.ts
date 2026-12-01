@@ -36,6 +36,7 @@ import { LAYERS, MAX_LAYERS, METERS, meterById } from '../core/music';
 import { sfx } from '../core/sfx';
 import { WHIP_CRACK_AT } from '../core/cues';
 import { DIFF, at, levelStart } from '../data/difficulty';
+import { BOSS } from '../data/boss';
 import { TUNE } from '../data/tune';
 import { mark } from '../data/anim';
 import { SEG_W, Sinepede, type Side } from './actors/sinepede';
@@ -43,7 +44,7 @@ import { Urchin } from './actors/urchin';
 import { BUBBLE_GREEN, BubbleBurst } from './actors/bubble';
 import { Wavell, type Attack, HEIGHT as WAVELL_HEIGHT } from './actors/wavell';
 import { WORM_W, Worm } from './actors/worm';
-import { Flattener } from './actors/flattener';
+import { RISE_TIME, Flattener } from './actors/flattener';
 import { KNOT_HALF, RageKnot, rageWaves, wildHue } from './actors/rage';
 import { Orca, orcaLength } from './actors/orca';
 import { type Corner, cornerMove, devLinkAt, fullscreenButton, inDevMenu, inInstallButton, inVersion, audioButton, nostalgiaButton } from './hud';
@@ -100,6 +101,16 @@ const RAGE_OFF = 60;
 export interface Tidal { x: number; dir: 1 | -1; amp: number; done: boolean; gone: boolean }
 /** Half the boss's width in his widest shape (u): the room kept for him in view. */
 const BOSS_HALF = 46;
+/** Before the Silencer comes up, the music goes quiet over this long (s), one layer after another. */
+export const HUSH_TIME = 8;
+/** How far through the hush (0..1) his drums creep in under the fading music, and then his sub bass. */
+const HUSH_CREEP = 0.3, HUSH_SUB = 0.65;
+/** Before the fight, the line starts to quake this long (s) before he comes up, harder and harder. */
+const QUAKE_LEAD = 5;
+/** How many layers of his own music play: on a visit, and in the fight before he is hit (one more for each hit). */
+const VISIT_LAYERS = 3, FIGHT_LAYERS = 4;
+/** How close to the Silencer's front (u) a bubble can float before he bristles into the urchin. */
+export const BOSS_GUARD = 14;
 /** How close in front of Wavell a held wipe catches a tidal wave (u). */
 const CATCH = 80;
 export const whiplash = (x: number, warn: number): Whiplash => ({ x, dir: 1, warn, done: false, amp: DIFF.backAmp });
@@ -219,6 +230,17 @@ export class Game {
   hint = '';
   hintT = 0;
   private taught = new Set<string>();
+  /** The levels of this loop the boss has visited. */
+  private visited = new Set<number>();
+  /**
+   * The music hushing for the Silencer: once it is quiet he comes up. visit: the power he
+   * brings to a visit, or null for the fight. t: seconds left. from: the layers playing when it began.
+   */
+  private summons: { visit: string | null; t: number; from: number; quaking?: boolean } | null = null;
+  /** The toad's bubbles so far: he croaks every few. */
+  private blubs = 0;
+  /** The score when this level began: a visit comes partway through the level from there. */
+  private levelFrom = 0;
   private refluxClock = 0;
   private tremor = 0;
   overT = 0;
@@ -365,6 +387,9 @@ export class Game {
     this.rageLv = -1;
     this.rageDropped = -1;
     this.boss = null;
+    this.summons = null;
+    this.visited.clear();
+    this.levelFrom = 0;
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
@@ -483,8 +508,36 @@ export class Game {
     sfx.restartMusic();
   }
 
-  /** How many layers of the music play: one instrument more for each level, up to level 5, and all of them once the boss has been beaten. */
-  get musicLayers() { return this.loop > 0 ? MAX_LAYERS : clamp(this.level, 1, MAX_LAYERS); }
+  /**
+   * How many layers of the music play: one instrument more for each level, up to level 5,
+   * and all of them once the boss has been beaten. Before the Silencer comes, they drop out
+   * one after another until it is quiet; then his own music plays (see bossMusic).
+   */
+  get musicLayers() {
+    const s = this.summons;
+    if (s) return Math.ceil((s.from * Math.max(0, s.t)) / HUSH_TIME);
+    if (this.boss) return 0;
+    return this.loop > 0 ? MAX_LAYERS : clamp(this.level, 1, MAX_LAYERS);
+  }
+  /** How far through the music going quiet for him it is, 0..1, or null if it isn't. */
+  private get hushed() { const s = this.summons; return s ? clamp(1 - s.t / HUSH_TIME, 0, 1) : null; }
+  /**
+   * How many layers of the Silencer's own music play: as the game's music fades, his creeps
+   * in, his drums first, then his sub bass; once he is up, three on a visit, and in the fight
+   * four, one more each time he is hit.
+   */
+  get bossLayers() {
+    const p = this.hushed, B = this.boss;
+    if (p !== null) return p < HUSH_CREEP ? 0 : p < HUSH_SUB ? 1 : 2;
+    if (!B) return 0;
+    return B.visitor ? VISIT_LAYERS : Math.min(MAX_LAYERS, FIGHT_LAYERS + DIFF.bossHits - B.hp);
+  }
+  /** How loud the game's music plays: it fades away as the music goes quiet for him, and is silent while he is here. */
+  get musicVolume() { const p = this.hushed; return p !== null ? 1 - smooth(p) : this.boss ? 0 : 1; }
+  /** How loud his music plays: creeping in as the game's fades. */
+  get bossVolume() { const p = this.hushed; return p !== null ? 0.85 * smooth(clamp((p - HUSH_CREEP) / (1 - HUSH_CREEP), 0, 1)) : this.boss ? 1 : 0; }
+  /** The Silencer is here: his own music plays, and the game's doesn't. */
+  get bossMusic() { return this.boss !== null && !this.summons; }
 
   /** The level the difficulty ramps read: each loop after beating the boss counts some levels harder. */
   get ramp() { return this.level + this.loop * DIFF.loopBoost; }
@@ -493,7 +546,11 @@ export class Game {
   get stage() { return this.level + this.loop * DIFF.lastLevel; }
 
   /** The boss is here, or has just been beaten: nothing else comes, and the end of the line crumbles at its own speed. */
-  get bossTime() { return this.boss !== null || this.winT > 0; }
+  get bossTime() { return this.boss !== null || this.winT > 0 || this.summons !== null; }
+  /** The boss fight itself (not a visit), coming, or just beaten. */
+  get bossFight() { return (this.boss !== null && !this.boss.visitor) || this.winT > 0 || this.summons?.visit === null; }
+  /** The boss is only visiting: nothing new comes, and his music plays, lighter than in the fight. */
+  get visiting() { return !!this.boss?.visitor; }
 
   /** What the HUD calls this level. */
   get levelLabel() {
@@ -741,6 +798,7 @@ export class Game {
     this.updateWorms(dt);
     this.keepApart();
     this.updateWhiplashes(dt);
+    this.updateSummons(dt);
     this.updateBoss(dt);
     this.updateTidals(dt);
     this.updateRefluxes(dt);
@@ -754,6 +812,8 @@ export class Game {
       this.winT -= dt;
       if (this.winT <= 0) {
         this.loop++;
+        this.visited.clear();
+        this.levelFrom = this.score;
         this.level = 1;
         this.loopBase = this.score - levelStart(this.stage);
         this.playTime = 0;
@@ -771,10 +831,75 @@ export class Game {
     // Level 10 is the last: the boss fight.
     if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.stage + 1)) {
       this.level++;
+      this.levelFrom = this.score;
       this.levelUp();
       if (DIFF.lifeEvery > 0 && this.level % DIFF.lifeEvery === 0) this.lives++;
       if (this.level >= DIFF.lastLevel) this.startBoss();
     }
+    this.maybeVisit();
+  }
+
+  /** Which visit of the loop this level has, 1 or 2, or 0 if none. */
+  private visitOf(level: number) {
+    if (level >= DIFF.lastLevel) return 0;
+    return level === DIFF.visitFirst ? 1 : level === DIFF.visitSecond ? 2 : 0;
+  }
+
+  /**
+   * Partway through a visit level, once the line is quiet, the boss comes to check on
+   * Wavell: one power, and he goes. The first loop he shows the cat, then the saw; after
+   * that any power but the front wave, kept for the fight.
+   */
+  private maybeVisit() {
+    const W = this.wavell, k = this.visitOf(this.level);
+    if (!k || this.visited.has(this.level) || this.bossTime || this.mode !== 'play' || this.quiet) return;
+    // Partway through it (counted from when it began, so a game started at a later level,
+    // or jumped to one, gets a visit too), but not with the next level already due.
+    // A level's length goes by the stage: on later loops levels cost more, as levels 11, 12...
+    const span = levelStart(this.stage + 1) - levelStart(this.stage);
+    if (this.score - this.levelFrom < DIFF.visitAt * span || this.score - this.loopBase >= levelStart(this.stage + 1)) return;
+    if (!W.alive || !W.onLine || W.state === 'appear' || this.whiplashes.length || this.refluxes.length || this.tidals.length || this.knot || this.raging || this.orca) return;
+    this.visited.add(this.level);
+    const others = Object.keys(BOSS.powers).filter((p) => !BOSS.powers[p].steps.some((s) => s.fire === 'slam') && BOSS.powers[p].steps.length);
+    const pick = this.loop === 0 ? (k === 1 ? 'cat' : 'saw') : others[Math.floor(Math.random() * others.length)];
+    this.summon(BOSS.powers[pick] ? pick : others[0]);
+  }
+
+  /** The music starts going quiet: once it is, the Silencer comes up (visit: the power he brings, or null for the fight). */
+  private summon(visit: string | null) {
+    this.summons = { visit, t: HUSH_TIME, from: this.musicLayers };
+  }
+
+  /** The music hushing: when it is quiet, he comes up. */
+  private updateSummons(dt: number) {
+    const s = this.summons;
+    if (!s) return;
+    s.t -= dt;
+    // Before the fight the line quakes where he will come up, harder and harder, with a deep rumble.
+    if (!s.visit && s.t <= QUAKE_LEAD && s.t > 0) {
+      const L = this.line, q = 1 - s.t / QUAKE_LEAD, x0 = this.wavell.x + this.bossAhead;
+      if (!s.quaking) {
+        s.quaking = true;
+        this.bossHush?.();
+        this.bossHush = sfx.quake(this.heard(s.t + RISE_TIME));
+      }
+      if (Math.random() < 0.15 + 0.6 * q) L.impulse(x0 + rand(-50, 50) * (0.4 + q), rand(-1, 1) * (12 + 50 * q), 4 + 4 * q);
+      if (Math.random() < 0.04 + 0.3 * q) this.fx.spark(x0 + rand(-30, 30), L.sample(x0) - 1, rand(-20, 20), rand(-80, -30) * (0.5 + q), rand(0.3, 0.6), Math.random() < 0.5 ? '#ffffff' : COLORS.line, 160);
+      this.neon.shake = Math.max(this.neon.shake, 0.5 * q * q);
+    }
+    if (s.t > 0) return;
+    this.summons = null;
+    if (s.visit) this.visitArrives(s.visit);
+    else this.bossArrives();
+  }
+
+  private visitArrives(power: string) {
+    const W = this.wavell;
+    this.boss = new Flattener(W.x + this.bossAhead);
+    this.boss.visit(power);
+    // No shake: he comes up quietly, with a low tremble.
+    this.bossHush = sfx.rumble(this.heard(1.5));
+    this.teach('visit', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet');
   }
 
   /** The nearest line behind starts writing a word, coming in at the right: a word still going by gives way. */
@@ -799,10 +924,12 @@ export class Game {
    */
   goToLevel(level: number) {
     this.level = Math.max(1, level);
+    this.levelFrom = this.score;
     if (this.mode !== 'play') return;
     if (this.level === DIFF.lastLevel) {
-      if (!this.boss && this.winT <= 0) { this.levelUp(); this.startBoss(); }
-    } else if (this.level < DIFF.lastLevel && this.boss) {
+      if ((!this.boss || this.boss.visitor) && this.winT <= 0 && this.summons?.visit !== null) { this.levelUp(); this.startBoss(); }
+    } else if (this.level < DIFF.lastLevel && this.summons) this.summons = null;
+    else if (this.level < DIFF.lastLevel && this.boss) {
       this.boss.sink();
       this.bossHush?.();
       this.bossHush = null;
@@ -810,20 +937,32 @@ export class Game {
     }
   }
 
-  /** The line clears, and THE SILENCER climbs out of it ahead of Wavell. */
+  /** For the lab: the fight from its start, the music going quiet first, or (now) with him coming straight up. */
+  summonBoss(now = false) {
+    this.startBoss();
+    if (!now) return;
+    this.summons = null;
+    this.bossArrives();
+  }
+
+  /** The line clears and the music goes quiet, then THE SILENCER climbs out of it ahead of Wavell. */
   private startBoss() {
-    const W = this.wavell;
     for (const s of this.sinepedes) s.sink();
     for (const u of this.urchins) u.sink();
     for (const w of this.worms) w.sink();
     for (const b of this.bubbles) b.pop();
     this.whiplashes = [];
     this.refluxes = [];
+    this.summon(null);
+  }
+
+  private bossArrives() {
+    const W = this.wavell;
     this.boss = new Flattener(W.x + this.bossAhead);
-    // No title: the screen shakes as he climbs out.
-    this.tremor = 2.5;
-    this.neon.shake = 2.2;
-    this.bossHush = sfx.rumble(this.heard(2.2));
+    // No title: the screen shakes as he climbs out. The quake's rumble carries on through it.
+    this.tremor = RISE_TIME;
+    this.neon.shake = 1.4;
+    this.bossHush ??= sfx.rumble(this.heard(RISE_TIME));
     this.teach('boss', 'THE SILENCER: nothing you do hurts him. Only his own wave sent back can!', 'THE SILENCER: nothing you do hurts him. Only his own wave sent back can!');
   }
 
@@ -856,6 +995,12 @@ export class Game {
       B.x = Math.min(B.x, W.x + reach);
     }
     if ((B.state === 'rise' || B.state === 'reform') && Math.random() < 0.6) L.impulse(B.x + rand(-20, 20), rand(-30, 30), 4);
+    // Climbing out for the fight, bits of the line fly off him.
+    if (B.state === 'rise' && !B.visitor && Math.random() < 0.5) {
+      const x = B.x + rand(-1, 1) * Math.max(10, B.half);
+      this.fx.spark(x, L.sample(x) - 2, rand(-40, 40), rand(-110, -40), rand(0.3, 0.7), Math.random() < 0.6 ? COLORS.line : '#ffffff', 200);
+    }
+    this.guard(B);
     // Walking into him hurts, and throws Wavell back.
     if (B.solid && W.alive && W.onLine && W.safe <= 0 && W.x + 6 > B.front && W.x < B.back) {
       W.hurt('zap');
@@ -864,7 +1009,24 @@ export class Game {
     this.updateSaw(B);
     this.bossSparks(B);
     for (const e of B.events.splice(0)) {
-      if (e === 'windup') {
+      if (e === 'surge') {
+        // Out of the low mound he surges up.
+        L.impulse(B.x, 140, 24);
+        n.shake = Math.max(n.shake, 2.4);
+        this.fx.burst(B.x, L.sample(B.x), 30, 90, COLORS.line, 0, 0.6);
+      } else if (e === 'glare') {
+        // His eyes turn red, with a flare, and a sting.
+        for (const [ex, ey] of B.eyePoints(L)) this.fx.burst(ex, ey, 12, 50, COLORS.eye, 0, 0.4);
+        n.shake = Math.max(n.shake, 0.9);
+        sfx.glare();
+      } else if (e === 'bristle') {
+        // Whatever he was doing stops: its sound too.
+        this.bossHush?.();
+        this.bossHush = sfx.crunch(this.heard(0.5), 0.7, 3);
+        n.shake = Math.max(n.shake, 0.8);
+        L.impulse(B.x, 60, 10);
+        this.teach('bossGuard', 'NO GETTING PAST THE SILENCER: he bristles at a bubble that comes close', 'NO GETTING PAST THE SILENCER: he bristles at a bubble that comes close');
+      } else if (e === 'windup') {
         // Tide-Al builds up: a deep sound rising until it crashes (or, with no crash coming, for the step).
         this.bossHush = sfx.tideRise(this.heard(B.buildTime || B.stepTime || 2 * BEAT_SECONDS), this.heard(2 * BEAT_SECONDS));
         this.teach('tidal', 'TIDE-AL IS BUILDING UP: SWIPE ↕ facing the wave to send it back at him', 'TIDE-AL IS BUILDING UP: {drag} facing the wave sends it back at him');
@@ -902,9 +1064,17 @@ export class Game {
         B.reform(W.x + this.bossAhead);
       } else if (e === 'croak') {
         sfx.croak();
-        this.teach('bossToad', 'THE TOAD\'S BUBBLES FLOAT UP AND BURST: keep clear, or get under the line', 'THE TOAD\'S BUBBLES FLOAT UP AND BURST: keep clear, or get under the line');
-      } else if (e === 'bubble') this.toadBubble(B);
+        this.teach('bossToad', 'THE TOAD\'S BUBBLES RISE ON BOTH SIDES OF THE LINE AND BURST: keep clear of them', 'THE TOAD\'S BUBBLES RISE ON BOTH SIDES OF THE LINE AND BURST: keep clear of them');
+      } else if (e === 'bubble') {
+        this.toadBubble(B);
+        if (++this.blubs % 3 === 0) sfx.croak();
+      }
       else if (e === 'melted') this.bossBeaten(B);
+      else if (e === 'leave') {
+        // His visit is over: he sinks back into the line, and a small hump rolls away.
+        L.pulse(B.x, -12, 18, 1);
+        sfx.rumble(this.heard(1));
+      }
     }
     // Sent back into the line (the difficulty editor leaving level 10), he is gone once melted.
     if (this.boss === B && B.done) this.boss = null;
@@ -931,6 +1101,22 @@ export class Game {
     }
   }
 
+  /**
+   * A bubble that floats close to the Silencer, or tries to get past him, makes him bristle
+   * into the urchin. Its spikes pop a bubble that touches them, and the one turned at the
+   * bubble shoots out until it does.
+   */
+  private guard(B: Flattener) {
+    const W = this.wavell, L = this.line;
+    if (!W.alive || W.state === 'appear' || this.mode !== 'play') return;
+    if (W.flying && W.x + W.bubbleR > B.front - BOSS_GUARD) B.bristle();
+    if (!B.bristling || !W.flying) return;
+    const dx = W.x - B.x, dh = L.sample(B.x) - W.by, d = Math.hypot(dx, dh);
+    const reach = Math.max(0, d - B.spikeR - W.bubbleR * 0.5);
+    B.aim(dx, dh, reach + 4);
+    if (W.safe <= 0 && (d < B.spikeR + W.bubbleR || B.lunge >= reach)) W.hurt('pop');
+  }
+
   /** The saw cuts through the line, both sides: only a bubble high enough clears it. It flattens out before the end of the line. */
   private updateSaw(B: Flattener) {
     const W = this.wavell, L = this.line, n = this.neon;
@@ -948,13 +1134,13 @@ export class Game {
     if (B.away && cx - R < Math.max(this.endX + 40, n.camX + 16)) B.stopSaw();
   }
 
-  /** Sunk as a toad, he blisters bubbles up anywhere along the line in view, that float off and burst. */
+  /** Sunk as a toad, he blisters bubbles anywhere along the line in view, on either side of it, that float off and burst. */
   private toadBubble(B: Flattener) {
     const W = this.wavell, n = this.neon;
     for (let tries = 0; tries < 5; tries++) {
       const x = rand(n.camX + 20, n.camX + n.viewW - 20);
       if (Math.abs(x - W.x) < 18 || (x > B.front - 10 && x < B.back + 10) || this.clash(x, BUBBLE_ROOM)) continue;
-      this.bubbles.push(new BubbleBurst(x, 1, this.inBeats(0.8), this.inBeats(DIFF.bubbleFlyTime)));
+      this.bubbles.push(new BubbleBurst(x, Math.random() < 0.5 ? 1 : -1, this.inBeats(0.8), this.inBeats(DIFF.bubbleFlyTime)));
       sfx.blub(0.8);
       return;
     }
@@ -1076,7 +1262,7 @@ export class Game {
       // Sinepede is called, so it is heard coming.
       this.callSine(b.heraldBeats);
     }
-    sfx.beat(this.beat.seconds, this.beat.beatOfBar, this.beat.meter, this.musicLayers);
+    sfx.beat(this.beat.seconds, this.beat.beatOfBar, this.beat.meter, this.musicLayers, this.bossLayers, this.musicVolume, this.bossVolume);
   }
 
   /**
@@ -1280,7 +1466,7 @@ export class Game {
   }
 
   /** How fast the end of the line crumbles in (u/s). */
-  private get endSpeed() { return this.bossTime ? DIFF.bossEnd : at('endSpeed', this.ramp); }
+  private get endSpeed() { return this.bossFight ? DIFF.bossEnd : at('endSpeed', this.ramp); }
 
   private updateSinepedes(dt: number) {
     const W = this.wavell, L = this.line, n = this.neon;

@@ -137,6 +137,7 @@ export const DIFF_KNOBS = {
   bossAhead: knob('Boss', 'How far ahead of Wavell he stands (u, at most the edge of the view)', 150, 60, 200, 1),
   bossSpeed: knob('Boss', 'His walk to the right (u/s)', 60, 0, 200, 1),
   bossRun: knob('Boss', 'Fastest he gets away when closed in on (u/s)', 170, 20, 400, 5),
+  bossFirst: knob('Boss', 'Wait before his first power, after his glare (s)', 1, 0, 10, 0.1),
   bossRest: knob('Boss', 'Rest between powers in phase 1 (s)', 2.4, 0.2, 8, 0.05),
   bossRestStep: knob('Boss', '… shorter each phase (s)', 0.45, 0, 2, 0.05),
   bossDouble: knob('Boss', 'Last phase: chance of a power straight after another', 0.3, 0, 1, 0.05),
@@ -148,6 +149,10 @@ export const DIFF_KNOBS = {
   bossHitPoints: knob('Boss', 'Points for each hit', 50, 0, 1000, 5),
   bossWinPoints: knob('Boss', 'Points for flattening him', 250, 0, 5000, 10),
   loopBoost: knob('Boss', 'After the boss: levels harder per loop', 2, 0, 9, 1),
+  visitFirst: knob('Boss', 'He visits first in level (0: never)', 4, 0, 30, 1),
+  visitSecond: knob('Boss', '… and again in level (0: never)', 7, 0, 30, 1),
+  visitAt: knob('Boss', 'Visits come this far through the level (by score)', 0.5, 0, 0.95, 0.05),
+  visitBubbles: knob('Boss', 'On a visit, the toad’s bubbles come for (s)', 1.5, 0.3, 6, 0.1),
 
   lives: knob('Progress', 'Lives at the start', 1, 1, 20, 1),
   levelScore: knob('Progress', 'Points for level 2; each level after costs this much more', 50, 10, 1000, 5),

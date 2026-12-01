@@ -768,5 +768,100 @@ const funky: Style = {
   ],
 };
 
+// THE SILENCER's own music, whatever style is chosen: it plays while he is on the line,
+// and creeps in, drums first, as the game's music fades before he comes. Heavy, dark
+// dubstep in A Phrygian (the minor with its second flattened, Bb leaning on A), at half
+// time: the snare lands once a bar, halfway through it, so the tempo seems to drag behind
+// the beat. Under it a sub, a wobble bass growling in changing rates, and over it low
+// brass, a choir, a theremin wailing his motif, screeching strings, timpani.
+// A visit plays its first three layers; the fight plays four, and one more each time his
+// own wave hits him.
+
+/** A Phrygian: A Bb C D E F G. */
+const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
+/** Two bars to each chord: Am, Bb, Am, then Gm sliding back up through Bb. */
+const SILENCER_PROG = chords('Am Bb Am Gm');
+/** His motif, a note a beat over two bars (null holds the last): it falls from the fifth, through the flat second, home to A. */
+const MOTIF: readonly (number | null)[] = [7, null, 8, 7, 5, 3, 1, null, 0, null, null, null, 1, 0, -2, 0];
+/**
+ * The wobble bass, a beat at a time over two bars: how many times the wobble swings in the
+ * beat (0 rests), and the note, in semitones above the chord's root (1: the flat second).
+ */
+const WOBBLE: readonly (readonly [number, number])[] = [[1, 0], [2, 0], [4, 0], [2, 12], [1, 0], [3, 0], [6, 1], [0, 0]];
+/** How many bars a phrase lasts: the drums roll into the next. */
+const SILENCER_PHRASE = 4;
+const lastOfPhrase = (b: Beat) => b.bar % SILENCER_PHRASE === SILENCER_PHRASE - 1 && b.beat === b.meter.beats - 1;
+/** Halfway through the bar, where the half-time snare lands: the middle strong beat, or the middle beat. */
+const halfBeat = (b: Beat) => {
+  const starts: number[] = [];
+  let at = 0;
+  for (const g of b.meter.groups) { starts.push(at); at += g; }
+  return starts.length >= 2 ? starts[Math.ceil(starts.length / 2) % starts.length] || starts[1] : Math.floor(b.meter.beats / 2);
+};
+
+export const SILENCER: Style = {
+  id: 'silencer', name: 'THE SILENCER', swing: 0,
+  tint: { wave: 'sawtooth', cutoff: 2600, echo: 0.3, echoBeats: 1 },
+  scale: PHRYGIAN,
+  layers: [
+    { name: 'half-time drums', play(s, b) {
+      const mid = halfBeat(b);
+      // A huge kick at the head of the bar, a ghost kick leading into the snare every other bar.
+      if (b.beat === 0) s.kick(b.t(0), 0.8, { from: 170, to: 36, decay: 0.24 });
+      if (b.bar % 2 === 1 && b.beat === mid - 1) s.kick(b.t(3), 0.45, { from: 150, to: 40, decay: 0.14 });
+      // One big snare and clap halfway through the bar: the half-time backbeat.
+      if (b.beat === mid) {
+        s.snare(b.t(0), 0.5, { band: 1700, decay: 0.2, tone: 0.55 });
+        s.clap(b.t(0), 0.3);
+      }
+      // Hats on the eighths, quiet; a snare roll rushing into each phrase.
+      for (const k of [0, 2]) s.hat(b.t(k), k ? 0.035 : 0.05, 0.03, 9000);
+      if (lastOfPhrase(b)) for (let k = 0; k < 4; k++) s.snare(b.t(k), 0.08 + 0.05 * k, { band: 2200, decay: 0.05, tone: 0.3 });
+    } },
+    { name: 'sub', play(s, b) {
+      // A deep sine on the chord's root, struck with the kick and again with the snare.
+      const c = chordAt(SILENCER_PROG, b, 2), low = lowRoot(c), mid = halfBeat(b);
+      if (b.beat === 0) s.tone(b.t(0), hz(low), mid * b.len * 0.95, 0.4, { wave: 'sine', attack: 0.01, release: 0.12 });
+      else if (b.beat === mid) s.tone(b.t(0), hz(low), (b.meter.beats - mid) * b.len * 0.95, 0.34, { wave: 'sine', attack: 0.01, release: 0.12 });
+    } },
+    { name: 'wobble bass', play(s, b) {
+      // The growl: the root an octave over the sub, its filter swinging faster and slower beat by beat.
+      const c = chordAt(SILENCER_PROG, b, 2), [swings, up] = WOBBLE[((b.bar % 2) * b.meter.beats + b.beat) % WOBBLE.length];
+      if (!swings) return;
+      s.wobble(b.t(0), hz(lowRoot(c) + 12 + up), b.len * 0.96, 0.2, swings / b.len);
+    } },
+    { name: 'low brass and choir', play(s, b) {
+      // Trombones and tubas stab the chord at the head of the bar; the choir holds it, low and dark.
+      if (b.beat !== 0) return;
+      const c = chordAt(SILENCER_PROG, b, 2);
+      for (const n of c.notes) s.brass(b.t(0), hz(n - 12), b.len * 0.6, 0.09, 0.5);
+      s.choir(b.t(0), c.notes.map((n) => hz(n - 12)), restOfBar(b), 0.12);
+      if (b.bar % SILENCER_PHRASE === 0) s.crash(b.t(0), 0.16);
+    } },
+    { name: 'theremin', play(s, b) {
+      // His motif, sliding from note to note, a beat a note over two bars.
+      const i = ((b.bar % 2) * b.meter.beats + b.beat) % MOTIF.length, n = MOTIF[i];
+      if (n === null) return;
+      let prev = n;
+      for (let k = 1; k <= MOTIF.length; k++) { const p = MOTIF[(i - k + MOTIF.length) % MOTIF.length]; if (p !== null) { prev = p; break; } }
+      let hold = 1;
+      while (hold < MOTIF.length && MOTIF[(i + hold) % MOTIF.length] === null) hold++;
+      s.theremin(b.t(0), hz(prev + 12), hz(n + 12), Math.min(hold, b.meter.beats - b.beat) * b.len * 0.95, 0.1);
+    } },
+    { name: 'screeching strings', play(s, b) {
+      // The strings saw at the chord's top and the flat second over it, in sixteenths, swelling into each phrase.
+      const c = chordAt(SILENCER_PROG, b, 2), top = c.notes[c.notes.length - 1] + 12;
+      for (let k = 0; k < 4; k++) s.section(b.t(k), hz(k % 2 ? top + 1 : top), b.len * 0.2, k === 0 ? 0.08 : 0.05, { cutoff: 3200, bow: 0.01 });
+      if (lastOfPhrase(b)) s.swell(b.t(0), b.len, 0.14);
+    } },
+    { name: 'timpani', play(s, b) {
+      // Timpani answer the drums on the root, rolling into each phrase.
+      const c = chordAt(SILENCER_PROG, b, 2), low = lowRoot(c);
+      if (b.beat === 0) s.timpani(b.t(0), hz(low), 0.4);
+      if (lastOfPhrase(b)) s.timpaniRoll(b.t(0), hz(low), b.len, 0.3);
+    } },
+  ],
+};
+
 export const STYLES: readonly Style[] = [vibe, chill, trip, lotus, epic, anxiety, tekno, funky, chiptune, bluegrass];
 export const styleById = (id: string) => STYLES.find((s) => s.id === id) ?? STYLES[0];

@@ -2,15 +2,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DIFF, levelStart } from '../src/data/difficulty';
-import { Flattener, type BossPower } from '../src/game/actors/flattener';
+import { BRISTLE_HOLD, Flattener, GLARE_RED, GLARE_TIME, RISE_TIME, type BossPower } from '../src/game/actors/flattener';
 import { END_WORD } from '../src/game/endWord';
 import { strokeWord } from '../src/game/lettering';
 import { BOSS } from '../src/data/boss';
 import { HEIGHT } from '../src/game/actors/wavell';
-import { reflux } from '../src/game/game';
+import { HUSH_TIME, reflux } from '../src/game/game';
 import { IDLE, headlessGame, seeded } from './helpers';
 
-vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, orcaCall() {}, has() { return false; }, muted: true } }));
+vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
 
 DIFF.beatOn = 0;
 
@@ -26,8 +26,18 @@ function atBoss() {
   g.start();
   g.wavell.state = 'ground';
   g.score = levelStart(DIFF.lastLevel);
-  run(g, 0.2);
+  // The music goes quiet first, then he comes up. The end of the line crumbled on meanwhile:
+  // give that back, so Wavell standing still has as long as before.
+  hush(g);
   return g;
+}
+/** Through the music going quiet until he is up, the end of the line kept where it began, so Wavell standing still has as long as before. */
+function hush(g: G) {
+  const gap = g.wavell.x - g.endX;
+  for (let i = 0; i < (HUSH_TIME + 0.2) * STEPS_PER_SECOND; i++) {
+    g.tick(IDLE);
+    g.endX = Math.min(g.endX, g.wavell.x - gap);
+  }
 }
 function run(g: G, seconds: number, k = IDLE) {
   for (let i = 0; i < seconds * STEPS_PER_SECOND; i++) g.tick(k);
@@ -76,6 +86,8 @@ describe('the Silencer', () => {
     g.goToLevel(DIFF.lastLevel - 1);
     expect(g.boss).toBeNull();
     g.goToLevel(DIFF.lastLevel);
+    expect(g.boss).toBeNull();
+    hush(g);
     expect(g.boss).not.toBeNull();
     expect(g.lineWord).toBe('THE SILENCER');
     run(g, 1);
@@ -84,6 +96,102 @@ describe('the Silencer', () => {
     expect(g.boss).toBeNull();
     expect(g.loop).toBe(0);
     expect(g.level).toBe(DIFF.lastLevel - 1);
+  });
+
+  it('before he comes, the music fades over 8 s, one layer after another, as his own creeps in, drums first', () => {
+    const g = headlessGame();
+    g.start();
+    g.wavell.state = 'ground';
+    g.score = levelStart(DIFF.lastLevel);
+    run(g, 0.05);
+    const from = g.musicLayers, heard: number[] = [], vols: number[] = [], creep: [number, number][] = [];
+    expect(from).toBeGreaterThan(1);
+    expect(g.bossMusic).toBe(false);
+    const gap = g.wavell.x - g.endX;
+    for (let i = 0; i < (HUSH_TIME - 0.1) * STEPS_PER_SECOND; i++) {
+      g.tick(IDLE);
+      g.endX = Math.min(g.endX, g.wavell.x - gap);
+      if (heard[heard.length - 1] !== g.musicLayers) heard.push(g.musicLayers);
+      vols.push(g.musicVolume);
+      creep.push([g.bossLayers, g.bossVolume]);
+      expect(g.boss).toBeNull();
+    }
+    // Down a layer at a time, and quieter and quieter.
+    for (let i = 1; i < heard.length; i++) expect(heard[i]).toBe(heard[i - 1] - 1);
+    for (let i = 1; i < vols.length; i++) expect(vols[i]).toBeLessThanOrEqual(vols[i - 1]);
+    expect(vols[vols.length - 1]).toBeLessThan(0.05);
+    // Meanwhile his music creeps in: nothing at first, then his drums, then his sub too, louder and louder.
+    expect(creep[0]).toEqual([0, 0]);
+    const n = creep.map(([l]) => l);
+    expect(n).toContain(1);
+    expect(n[n.length - 1]).toBe(2);
+    expect(n.indexOf(1)).toBeLessThan(n.indexOf(2));
+    expect(creep[creep.length - 1][1]).toBeGreaterThan(0.7);
+    run(g, 0.2);
+    expect(heard[heard.length - 1]).toBeLessThanOrEqual(1);
+    expect(g.boss).not.toBeNull();
+    expect(g.bossMusic).toBe(true);
+    expect(g.musicLayers).toBe(0);
+    // His music builds up as he is hit.
+    const B = g.boss!, n0 = g.bossLayers;
+    B.hp--;
+    expect(g.bossLayers).toBe(n0 + 1);
+  });
+
+  it('climbs out, glares, then waits a moment before his first power', () => {
+    const g = atBoss(), B = g.boss!;
+    g.lives = 99;
+    const gap = g.wavell.x - g.endX, step = (s: number) => {
+      for (let i = 0; i < s * STEPS_PER_SECOND; i++) { g.tick(IDLE); g.endX = Math.min(g.endX, g.wavell.x - gap); }
+    };
+    while (B.state === 'rise' || B.state === 'glare') step(1 / STEPS_PER_SECOND);
+    step(DIFF.bossFirst - 0.1);
+    expect(g.wavell.alive).toBe(true);
+    expect(B.state).toBe('idle');
+    step(2);
+    expect(B.state).not.toBe('idle');
+  });
+
+  it('climbs out slowly, eyes shut, then glares: squints, his eyes red for a moment, and his name shows', () => {
+    const B = new Flattener(0) as unknown as Flattener & { events: string[] };
+    const ev: string[] = [];
+    let minSquint = 1, shutUntil = 0, maxRed = 0;
+    for (let i = 0; i < (RISE_TIME + GLARE_TIME + 0.2) * STEPS_PER_SECOND; i++) {
+      B.update(1 / STEPS_PER_SECOND, false, true);
+      ev.push(...B.events.splice(0));
+      if (B.state === 'rise' && B.eyesOpen === 0) shutUntil = i / STEPS_PER_SECOND;
+      if (B.state === 'rise') { expect(B.eyesRed).toBe(0); expect(B.named).toBe(0); }
+      if (B.state === 'glare' && B.t < GLARE_RED) expect(B.named).toBe(0);
+      minSquint = Math.min(minSquint, B.squint);
+      maxRed = Math.max(maxRed, B.eyesRed);
+    }
+    expect(shutUntil).toBeGreaterThan(RISE_TIME * 0.7);
+    expect(ev).toContain('surge');
+    expect(ev).toContain('glare');
+    expect(minSquint).toBeLessThan(0.5);
+    expect(maxRed).toBe(1);
+    // Then back to wide eyes with plain rims, and his name up.
+    expect(B.state).toBe('idle');
+    expect(B.eyesRed).toBe(0);
+    expect(B.squint).toBeGreaterThan(0.9);
+    expect(B.named).toBe(1);
+  });
+
+  it('squints just before each attack goes off: the hint it is coming', () => {
+    for (const [p, fired] of [['cat', 'shoot'], ['saw', 'roll'], ['tideAl', 'slam']] as const) {
+      const B = new Flattener(0) as unknown as Open & { events: string[]; squint: number };
+      for (let i = 0; i < 9 * STEPS_PER_SECOND; i++) { B.update(1 / STEPS_PER_SECOND, false, false); B.events.length = 0; }
+      B.state = 'idle';
+      B.begin(p, Math.random);
+      let wideAtStart = false, squintAtFire = false;
+      for (let i = 1; i < 6 * STEPS_PER_SECOND && !squintAtFire; i++) {
+        B.update(1 / STEPS_PER_SECOND, i % 96 === 0, true);
+        if (i === 20) wideAtStart = B.squint > 0.9;
+        if (B.events.splice(0).includes(fired)) squintAtFire = B.squint < 0.5;
+      }
+      expect(wideAtStart, p).toBe(true);
+      expect(squintAtFire, p).toBe(true);
+    }
   });
 
   it('stands farther ahead of Wavell than before', () => {
@@ -139,7 +247,7 @@ describe('the Silencer', () => {
     g.lives = 99;
     const used: string[] = [];
     let seen = false;
-    for (let i = 0; i < 20 * STEPS_PER_SECOND && !seen; i++) {
+    for (let i = 0; i < 30 * STEPS_PER_SECOND && !seen; i++) {
       g.tick(IDLE);
       const p = g.boss?.power;
       if (p && p !== used[used.length - 1]) used.push(p);
@@ -234,19 +342,62 @@ describe('the Silencer', () => {
     expect(lowest).toBeGreaterThan(30);
   });
 
+  it('a bubble that floats at him makes him bristle into an urchin, whose spike pops it: no getting past', () => {
+    for (const high of [false, true]) {
+      const g = atBoss(), B = g.boss!, W = g.wavell;
+      g.lives = 9;
+      standing(B);
+      run(g, 1 / STEPS_PER_SECOND, { ...IDLE, up: true, upPressed: true });
+      let bristled = false, popped = false;
+      for (let i = 0; i < 6 * STEPS_PER_SECOND && !popped; i++) {
+        g.tick({ ...IDLE, up: high, right: true });
+        if (B.shapeName === 'urchin') bristled = true;
+        if (W.flying) expect(W.x - W.bubbleR).toBeLessThan(B.back);
+        else if (bristled) popped = true;
+      }
+      expect(bristled, high ? 'high' : 'low').toBe(true);
+      expect(popped, high ? 'high' : 'low').toBe(true);
+    }
+  });
+
+  it('bristles only when a bubble comes close, and turns back into his blob after', () => {
+    const g = atBoss(), B = g.boss!;
+    standing(B);
+    run(g, 1);
+    expect(B.shapeName).not.toBe('urchin');
+    B.bristle();
+    run(g, 0.1);
+    expect(B.shapeName).toBe('urchin');
+    expect(B.vulnerable).toBe(false);
+    run(g, BRISTLE_HOLD + 1);
+    expect(B.shapeName).not.toBe('urchin');
+  });
+
+  it('a short float doesn’t clear the saw: its teeth reach too high', () => {
+    const g = atBoss(), B = g.boss!, W = g.wavell;
+    g.lives = 9;
+    use(B, 'saw');
+    while (!B.away) g.tick(IDLE);
+    run(g, 1 / STEPS_PER_SECOND, { ...IDLE, up: true, upPressed: true });
+    run(g, 0.7, { ...IDLE, up: true });
+    let hurt = false;
+    for (let i = 0; i < 1.2 * STEPS_PER_SECOND; i++) { g.tick(IDLE); if (!W.alive || W.state === 'dead') hurt = true; }
+    expect(hurt || g.lives < 9).toBe(true);
+  });
+
   it('a bubble floated high enough clears the saw', () => {
     const g = atBoss(), B = g.boss!, W = g.wavell;
     use(B, 'saw');
     while (!B.away) g.tick(IDLE);
     run(g, 1 / STEPS_PER_SECOND, { ...IDLE, up: true, upPressed: true });
-    run(g, 0.7, { ...IDLE, up: true });
-    run(g, 1.2);
+    // Held up all the way: the teeth reach high, and only a bubble at its highest clears them.
+    run(g, 1.9, { ...IDLE, up: true });
     expect(W.alive).toBe(true);
     expect(['reform', 'idle']).toContain(B.state);
     expect(B.x).toBeGreaterThan(W.x);
   });
 
-  it('as a toad, sinks and blisters bubbles up along the line, never right under Wavell', () => {
+  it('as a toad, sinks and blisters bubbles along both sides of the line, never right at Wavell', () => {
     const g = atBoss(), B = g.boss!, W = g.wavell;
     use(B, 'toad');
     const seen = new Set<object>();
@@ -255,11 +406,13 @@ describe('the Silencer', () => {
       for (const b of g.bubbles) {
         if (seen.has(b)) continue;
         seen.add(b);
-        expect(b.side).toBe(1);
         expect(Math.abs(b.x - W.x)).toBeGreaterThanOrEqual(18);
       }
     }
     expect(seen.size).toBeGreaterThanOrEqual(4);
+    // On both sides of the line.
+    const sides = new Set([...seen].map((b) => (b as { side: number }).side));
+    expect(sides).toEqual(new Set([1, -1]));
   });
 
   it('flattened, he gives way to a harder loop from level 1', () => {
@@ -271,6 +424,8 @@ describe('the Silencer', () => {
     run(g, 2);
     expect(g.boss).toBeNull();
     expect(g.score).toBeGreaterThan(score + DIFF.bossWinPoints);
+    // Standing still, the end of the line would reach him in the quiet after the fight: give him his full lead, so he lives on into the loop.
+    g.endX = g.wavell.x - DIFF.endLead;
     run(g, 4);
     expect(g.loop).toBe(1);
     expect(g.level).toBe(1);
@@ -425,5 +580,100 @@ describe('the Silencer', () => {
       for (let i = 0; i < B.waveGap; i++) { const p = B.choose(rand); openers.add(p); B.begin(p, rand); }
     }
     expect([...openers].sort()).toEqual(['cat', 'saw', 'toad']);
+  });
+});
+
+describe('the Silencer visits', () => {
+  /** Partway through a visit level: he comes to check on Wavell. */
+  function atVisit(level = DIFF.visitFirst) {
+    const g = headlessGame();
+    g.start();
+    g.wavell.state = 'ground';
+    const s0 = levelStart(level), s1 = levelStart(level + 1);
+    g.score = s0;
+    for (let i = 0; i < 40 && g.level < level; i++) run(g, 0.05);
+    g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
+    const gap = g.wavell.x - g.endX;
+    for (let i = 0; i < 200 && !g.boss; i++) { run(g, 0.05); g.endX = Math.min(g.endX, g.wavell.x - gap); }
+    return g;
+  }
+
+  it('comes partway through his visit levels, only visiting: no fight, three layers of his music', () => {
+    const g = atVisit();
+    expect(g.level).toBe(DIFF.visitFirst);
+    expect(g.boss?.visitor).toBe(true);
+    expect(g.bossFight).toBe(false);
+    expect(g.bossMusic).toBe(true);
+    expect(g.musicLayers).toBe(0);
+    expect(g.bossLayers).toBe(3);
+    expect(g.boss!.vulnerable).toBe(false);
+  });
+
+  it('the first visit shoots one cat shot, then he sinks away and the level goes on', () => {
+    const g = atVisit();
+    let shots = 0;
+    for (let i = 0; i < 12 * STEPS_PER_SECOND && g.boss; i++) {
+      const before = g.refluxes.length;
+      g.tick(IDLE);
+      if (g.refluxes.length > before) shots++;
+    }
+    expect(shots).toBe(1);
+    expect(g.boss).toBeNull();
+    expect(g.musicLayers).toBe(Math.min(g.level, 5));
+    // He doesn't come again in the same level.
+    run(g, 1);
+    expect(g.boss).toBeNull();
+  });
+
+  it('a game started at a visit level gets its visit halfway through that level', () => {
+    const was = DIFF.startLevel;
+    DIFF.startLevel = DIFF.visitFirst;
+    try {
+      const g = headlessGame();
+      g.start();
+      g.wavell.state = 'ground';
+      run(g, 0.2);
+      expect(g.boss).toBeNull();
+      const span = levelStart(DIFF.visitFirst + 1) - levelStart(DIFF.visitFirst);
+      g.score = Math.ceil(span * (DIFF.visitAt + 0.05));
+      { const gap = g.wavell.x - g.endX; for (let i = 0; i < 200 && !g.boss; i++) { run(g, 0.05); g.endX = Math.min(g.endX, g.wavell.x - gap); } }
+      expect(g.boss?.visitor).toBe(true);
+    } finally { DIFF.startLevel = was; }
+  });
+
+  it('the second visit rolls the saw', () => {
+    const g = atVisit(DIFF.visitSecond);
+    expect(g.boss?.visitPower).toBe('saw');
+  });
+
+  it('a visit plays one move of the cat, and never the front wave on later loops', () => {
+    const B = new Flattener(0) as unknown as Flattener & { events: string[] };
+    B.visit('cat');
+    const ev: string[] = [];
+    for (let i = 0; i < 12 * STEPS_PER_SECOND && !B.done; i++) {
+      B.update(1 / 120, i % 96 === 0, true);
+      ev.push(...B.events.splice(0));
+    }
+    expect(ev.filter((e) => e === 'shoot').length).toBe(1);
+    expect(ev).toContain('leave');
+    expect(ev).not.toContain('melted');
+    expect(B.done).toBe(true);
+  });
+
+  it('on a later loop he visits with any power but the front wave', () => {
+    for (let n = 0; n < 6; n++) {
+      const g = headlessGame();
+      g.start();
+      (g as unknown as { loop: number }).loop = 1;
+      g.wavell.state = 'ground';
+      // Loop 2 carries on the count of levels: its level 4 costs like level 14.
+      const s0 = levelStart(DIFF.lastLevel + DIFF.visitFirst), s1 = levelStart(DIFF.lastLevel + DIFF.visitFirst + 1);
+      g.score = s0;
+      for (let i = 0; i < 40 && g.level < DIFF.visitFirst; i++) run(g, 0.05);
+      g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
+      { const gap = g.wavell.x - g.endX; for (let i = 0; i < 200 && !g.boss; i++) { run(g, 0.05); g.endX = Math.min(g.endX, g.wavell.x - gap); } }
+      expect(g.boss?.visitor).toBe(true);
+      expect(BOSS.powers[g.boss!.visitPower!].steps.some((s) => s.fire === 'slam')).toBe(false);
+    }
   });
 });

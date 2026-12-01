@@ -10,7 +10,7 @@ import { HERALD_STEPS } from '../src/game/game';
 import { audioPrefs } from '../src/core/audioPrefs';
 import { IDLE, headlessGame, seeded } from './helpers';
 
-vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic: vi.fn(), setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat: vi.fn(), call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum: vi.fn(), rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, orcaCall() {}, has() { return false; }, muted: true } }));
+vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic: vi.fn(), setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat: vi.fn(), call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum: vi.fn(), rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
 
 describe('the beat clock', () => {
   it('has a beat every 96 steps and a bar every four beats', () => {
@@ -352,10 +352,11 @@ describe('the music styles', () => {
 });
 
 describe('the music building up', () => {
-  it('gives every style five layers, each of them its own part', async () => {
-    const { STYLES } = await import('../src/core/styles');
+  it('gives every style, and the Silencer’s music, five layers or more, each of them its own part', async () => {
+    const { STYLES, SILENCER } = await import('../src/core/styles');
     const { LAYERS, MAX_LAYERS, METERS, groupStarts, musicMeter } = await import('../src/core/music');
-    for (const style of STYLES) {
+    // The Silencer's own music too.
+    for (const style of [...STYLES, SILENCER]) {
       expect(style.layers.length).toBeGreaterThanOrEqual(LAYERS);
       expect(style.layers.length).toBeLessThanOrEqual(MAX_LAYERS);
       expect(new Set(style.layers.map((l) => l.name)).size).toBe(style.layers.length);
@@ -363,7 +364,7 @@ describe('the music building up', () => {
       for (const layer of style.layers) for (const meter of METERS.map(musicMeter)) {
         let notes = 0;
         const count = () => { notes++; };
-        const synth = { kick: count, snare: count, snareRoll: count, hat: count, block: count, tone: count, keys: count, pad: count, pluck: count, strum: count, flute: count, fiddle: count, bass: count, taiko: count, acid: count, theremin: count, timpani: count, timpaniRoll: count, brass: count, section: count, swell: count, crash: count, choir: count, glock: count, tuba: count, glide: count, ticks: count, moog: count, clap: count, talkbox: count };
+        const synth = { kick: count, snare: count, snareRoll: count, hat: count, block: count, tone: count, keys: count, pad: count, pluck: count, strum: count, flute: count, fiddle: count, bass: count, taiko: count, acid: count, theremin: count, timpani: count, timpaniRoll: count, brass: count, section: count, swell: count, crash: count, choir: count, glock: count, tuba: count, glide: count, ticks: count, moog: count, clap: count, talkbox: count, wobble: count };
         const starts = groupStarts(meter);
         for (let bar = 0; bar < 16; bar++) for (let beat = 0; beat < meter.beats; beat++) {
           layer.play(synth as never, { at: 0, len: 0.8, beat, bar, meter, layers: LAYERS, group: starts.includes(beat), groupEnd: starts.includes(beat + 1) || beat === meter.beats - 1, t: (k) => k * 0.2 });

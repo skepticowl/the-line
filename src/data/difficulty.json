@@ -111,6 +111,7 @@
   "bossAhead": 150,
   "bossSpeed": 60,
   "bossRun": 170,
+  "bossFirst": 1,
   "bossRest": 2.4,
   "bossRestStep": 0.45,
   "bossDouble": 0.3,

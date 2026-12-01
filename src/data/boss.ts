@@ -18,8 +18,8 @@ export type EyeDef = [number, number, number];
 export interface PathShape { kind: 'path'; pts: Pt[]; eyes: EyeDef[]; nose?: Pt; emit?: Pt; strokes: Pt[][] }
 /** A dome that never holds still. wobble: how much its outline ripples; drift: how far its eyes float. */
 export interface BlobShape { kind: 'blob'; radius: number; wobble: number; drift: number; eyes: EyeDef[] }
-/** A sawblade through the line. tooth: how far each tooth sticks out. */
-export interface SawShape { kind: 'saw'; radius: number; teeth: number; tooth: number; eyes: EyeDef[] }
+/** A sawblade through the line. tooth: how far each tooth sticks out. spiky: its teeth are spikes all round (the urchin he bristles into), and it doesn't spin. */
+export interface SawShape { kind: 'saw'; radius: number; teeth: number; tooth: number; spiky?: boolean; eyes: EyeDef[] }
 export type ShapeDef = PathShape | BlobShape | SawShape;
 
 export const SOUNDS = ['none', 'rumble', 'meow', 'whirr', 'croak'] as const;
