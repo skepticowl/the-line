@@ -6,7 +6,7 @@
 // fills that beat with its notes. Between games, while the audio menu is open, preview()
 // keeps its own clock so a style and a time signature can be heard before playing.
 
-import { STYLES, type Style } from './styles';
+import { SILENCER, STYLES, type Style } from './styles';
 
 /** How many layers every style has: the start screen plays them all. */
 export const LAYERS = 5;
@@ -784,6 +784,41 @@ export class Synth {
   }
 
   /**
+   * A dubstep wobble bass: two detuned saws and a square an octave under, driven hard into a
+   * resonant lowpass whose cutoff swings `rate` times a second, from a growl to a roar.
+   */
+  wobble(at: number, freq: number, dur: number, vol: number, rate: number) {
+    const ctx = this.ctx, end = at + dur + 0.08;
+    const pre = ctx.createGain(), drive = ctx.createWaveShaper(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    pre.gain.value = 2.5;
+    drive.curve = GROWL;
+    f.type = 'lowpass';
+    f.Q.value = 8;
+    f.frequency.value = 520;
+    // The swing starts closed, so each note opens up into its wobble.
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.type = 'triangle';
+    lfo.frequency.value = Math.max(0.5, rate);
+    depth.gain.value = 440;
+    lfo.connect(depth).connect(f.frequency);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.01);
+    g.gain.setValueAtTime(vol, at + dur);
+    g.gain.linearRampToValueAtTime(0, end);
+    pre.connect(drive).connect(f).connect(g).connect(this.out);
+    const oscs: OscillatorNode[] = [lfo];
+    for (const [wave, mult, cents] of (this.light ? [['sawtooth', 1, 0], ['square', 0.5, 0]] : [['sawtooth', 1, -12], ['sawtooth', 1, 12], ['square', 0.5, 0]]) as [OscillatorType, number, number][]) {
+      const o = ctx.createOscillator();
+      o.type = wave;
+      o.frequency.value = freq * mult;
+      o.detune.value = cents;
+      o.connect(pre);
+      oscs.push(o);
+    }
+    for (const o of oscs) { o.start(at); o.stop(end); }
+  }
+
+  /**
    * A handclap: a few hands a hair apart, then a short room. One burst of noise in a band,
    * its level struck three times in quick succession, so it costs no more than a snare.
    */
@@ -870,6 +905,14 @@ registerProcessor('crush', Crush);
 
 /** How loud the music is, over the sound effects (SFX_VOLUME in sfx.ts). */
 const MUSIC_VOLUME = 0.5;
+/** The wobble bass's drive: a hard, rounded clip. */
+const GROWL = (() => {
+  const c = new Float32Array(1024);
+  for (let i = 0; i < c.length; i++) { const x = (i / (c.length - 1)) * 2 - 1; c[i] = Math.tanh(4 * x) / Math.tanh(4); }
+  return c;
+})();
+/** How fast the two musics' loudness follows what it is told (time constant, s). */
+const VOLUME_EASE = 0.4;
 /** The preview's clock: how often it looks ahead, and how far (s). */
 const PREVIEW_EVERY = 25, PREVIEW_AHEAD = 0.12;
 /** How fast a run of the music fades when another takes over: the time constant (s). */
@@ -896,6 +939,13 @@ export class Music {
   private layerFaders: GainNode[] = [];
   /** How many layers played on the last beat. */
   private heard = LAYERS;
+  /**
+   * The Silencer's music plays alongside, through faders of its own, so it can creep in
+   * under the game's music as that fades away. Null while it isn't playing.
+   */
+  private bossDeck: { fader: GainNode; layers: GainNode[]; heard: number; bar: number } | null = null;
+  /** The game's music was silent on the last beat (the Silencer's playing alone): it starts from its first bar when it comes back. */
+  private mainSilent = false;
   private lightOn = false;
   /** The light orchestra (see Synth.light): on a TV, or a device that has gone lite. */
   get light() { return this.lightOn; }
@@ -985,11 +1035,35 @@ export class Music {
     this.heard = LAYERS;
   }
 
-  /** One beat, placed on the audio clock at `at`, lasting len seconds. */
-  beat(at: number, len: number, beat: number, meter: Meter, layers: number) {
-    const s = this.synth;
+  /**
+   * One beat, placed on the audio clock at `at`, lasting len seconds. layers: how many of the
+   * style's layers play; boss: how many of the Silencer's play alongside; mainVol and bossVol:
+   * how loud each music is, 0 to 1, eased towards.
+   */
+  beat(at: number, len: number, beat: number, meter: Meter, layers: number, boss = 0, mainVol = 1, bossVol = 1) {
+    const s = this.synth, ctx = this.ctx;
     if (!s) return;
+    // The game's music, silent while his played alone, comes back from its first bar.
+    const silent = layers <= 0 || mainVol <= 0;
+    if (this.mainSilent && !silent) this.restart();
+    this.mainSilent = silent;
+    this.fader?.gain.setTargetAtTime(mainVol, at, VOLUME_EASE);
+    // His music starts from its first bar, and fades out when it goes.
+    let deck = this.bossDeck;
+    if (boss > 0 && !deck && ctx) {
+      const fader = ctx.createGain();
+      fader.gain.value = 0;
+      fader.connect(this.input!);
+      deck = this.bossDeck = { fader, heard: 0, bar: -1, layers: Array.from({ length: MAX_LAYERS }, () => { const g = ctx.createGain(); g.connect(fader); return g; }) };
+    } else if (boss <= 0 && deck) {
+      const old = deck.fader;
+      old.gain.setTargetAtTime(0, at, VOLUME_EASE);
+      setTimeout(() => old.disconnect(), VOLUME_EASE * 10 * 1000);
+      deck = this.bossDeck = null;
+    }
+    deck?.fader.gain.setTargetAtTime(bossVol, at, VOLUME_EASE);
     if (beat === 0 || this.bar < 0) this.bar++;
+    if (deck && (beat === 0 || deck.bar < 0)) deck.bar++;
     let triplet = false;
     if (meter.feel) {
       // 6/8 and 7/8: the styles play once per felt step, not on every eighth.
@@ -1000,25 +1074,33 @@ export class Music {
       beat = step;
       meter = musicMeter(meter);
     }
-    const starts = groupStarts(meter), swing = this.style.swing;
-    const b: Beat = {
-      at, len, beat, meter, layers, bar: this.bar,
-      group: starts.includes(beat),
-      groupEnd: starts.includes(beat + 1) || beat === meter.beats - 1,
-      t: triplet ? (k) => at + TRIPLET[k] * len : (k) => at + (k + (k % 2 ? swing : 0)) * (len / 4),
+    const starts = groupStarts(meter);
+    const play = (style: Style, faders: GainNode[], heard: number, n: number, bar: number) => {
+      const swing = style.swing;
+      const b: Beat = {
+        at, len, beat, meter, layers: n, bar,
+        group: starts.includes(beat),
+        groupEnd: starts.includes(beat + 1) || beat === meter.beats - 1,
+        t: triplet ? (k) => at + TRIPLET[k] * len : (k) => at + (k + (k % 2 ? swing : 0)) * (len / 4),
+      };
+      // A layer that drops out (the start screen's five becoming level 1's one) fades away
+      // over a couple of seconds; one that joins comes in at full from its first note.
+      faders.forEach((g, i) => {
+        if (i >= n && i < heard) g.gain.setTargetAtTime(0, at, LAYER_FADE);
+        if (i < n && i >= heard) { g.gain.cancelScheduledValues(at); g.gain.setValueAtTime(1, at); }
+      });
+      style.layers.forEach((l, i) => {
+        if (i >= n) return;
+        if (faders[i]) s.out = faders[i];
+        l.play(s, b);
+      });
     };
-    // A layer that drops out (the start screen's five becoming level 1's one) fades away
-    // over a couple of seconds; one that joins comes in at full from its first note.
-    this.layerFaders.forEach((g, i) => {
-      if (i >= layers && i < this.heard) g.gain.setTargetAtTime(0, at, LAYER_FADE);
-      if (i < layers && i >= this.heard) { g.gain.cancelScheduledValues(at); g.gain.setValueAtTime(1, at); }
-    });
+    play(this.style, this.layerFaders, this.heard, layers, this.bar);
     this.heard = layers;
-    this.style.layers.forEach((l, i) => {
-      if (i >= layers) return;
-      if (this.layerFaders[i]) s.out = this.layerFaders[i];
-      l.play(s, b);
-    });
+    if (deck) {
+      play(SILENCER, deck.layers, deck.heard, boss, deck.bar);
+      deck.heard = boss;
+    }
   }
 
   /** Keep the music going on its own clock, at this tempo, while the game isn't driving it. */

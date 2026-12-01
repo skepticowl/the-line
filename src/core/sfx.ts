@@ -448,6 +448,86 @@ class Sfx {
     slap.stop(at + 0.7);
   }
 
+  /**
+   * The ground quaking before the Silencer comes up: a deep, rough rumble swelling over
+   * `seconds`, a driven sub and low noise, the filter opening as it grows. It fades out at
+   * the end. Returns how to cut it off.
+   */
+  quake(seconds: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return () => {};
+    const at = this.now(ctx), end = at + Math.max(0.5, seconds);
+    const sub = ctx.createOscillator(), grit = noise(ctx, seconds + 0.6), drive = ctx.createWaveShaper(), lo = ctx.createBiquadFilter(), env = ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(34, at);
+    sub.frequency.linearRampToValueAtTime(44, end);
+    drive.curve = SATURATION;
+    lo.type = 'lowpass';
+    lo.Q.value = 3;
+    lo.frequency.setValueAtTime(120, at);
+    lo.frequency.exponentialRampToValueAtTime(520, end);
+    // It rolls: the loudness wobbles, slow at first, faster as it grows.
+    const roll = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    roll.gain.value = 0.7;
+    depth.gain.value = 0.3;
+    lfo.frequency.setValueAtTime(2, at);
+    lfo.frequency.exponentialRampToValueAtTime(9, end);
+    lfo.connect(depth).connect(roll.gain);
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.linearRampToValueAtTime(0.12, at + 0.4);
+    env.gain.exponentialRampToValueAtTime(0.6, end - 0.3);
+    env.gain.exponentialRampToValueAtTime(0.0001, end + 0.5);
+    sub.connect(drive);
+    grit.connect(drive);
+    drive.connect(lo).connect(roll).connect(env).connect(this.out!);
+    for (const o of [sub, lfo, grit]) { o.start(at); o.stop(end + 0.6); }
+    return () => {
+      const now = ctx.currentTime;
+      env.gain.cancelScheduledValues(now);
+      env.gain.setTargetAtTime(0, now, 0.05);
+      for (const o of [sub, lfo, grit]) o.stop(now + 0.3);
+    };
+  }
+
+  /** The Silencer's eyes turn red: a dark, clashing low stab and a cold metal ring over it. */
+  glare() {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    const at = this.now(ctx);
+    const lo = ctx.createBiquadFilter(), lg = ctx.createGain();
+    lo.type = 'lowpass';
+    lo.frequency.setValueAtTime(2200, at);
+    lo.frequency.exponentialRampToValueAtTime(300, at + 1.2);
+    lg.gain.setValueAtTime(0.0001, at);
+    lg.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+    lg.gain.exponentialRampToValueAtTime(0.0001, at + 1.4);
+    lo.connect(lg).connect(this.out!);
+    for (const f of [55, 58.3, 82.4, 110]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(lo);
+      o.start(at);
+      o.stop(at + 1.45);
+    }
+    const hi = ctx.createBiquadFilter(), hg = ctx.createGain();
+    hi.type = 'bandpass';
+    hi.frequency.value = 2900;
+    hi.Q.value = 8;
+    hg.gain.setValueAtTime(0.0001, at);
+    hg.gain.exponentialRampToValueAtTime(0.2, at + 0.01);
+    hg.gain.exponentialRampToValueAtTime(0.0001, at + 1.6);
+    hi.connect(hg).connect(this.out!);
+    for (const f of [1397, 1480, 2093]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      o.connect(hi);
+      o.start(at);
+      o.stop(at + 1.65);
+    }
+  }
+
   /** The Silencer as a cat: a meow, a buzzy tone through a vowel-like filter that opens and closes. */
   meow() {
     const ctx = this.ctx;
@@ -504,25 +584,42 @@ class Sfx {
     };
   }
 
-  /** The Silencer as a toad: a low croak, three quick rasps. */
+  /**
+   * The Silencer as a toad: a deep, wet croak in two parts, "rrr-ribbit". A buzzy voice
+   * falling in pitch, chopped 35 times a second into a rasp, through two throat formants.
+   */
   croak() {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const at = this.now(ctx);
-    for (let i = 0; i < 3; i++) {
-      const t0 = at + i * 0.1;
-      const osc = ctx.createOscillator(), tone = ctx.createBiquadFilter(), g = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(95, t0);
-      osc.frequency.exponentialRampToValueAtTime(70, t0 + 0.08);
-      tone.type = 'lowpass';
-      tone.frequency.value = 900;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
-      osc.connect(tone).connect(g).connect(this.out!);
-      osc.start(t0);
-      osc.stop(t0 + 0.1);
+    for (const [t0, dur, f0, f1] of [[0, 0.17, 125, 92], [0.21, 0.12, 150, 112]] as const) {
+      const s = at + t0, end = s + dur;
+      const voice = ctx.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(f0, s);
+      voice.frequency.exponentialRampToValueAtTime(f1, end);
+      const chop = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+      chop.gain.value = 0.5;
+      depth.gain.value = 0.5;
+      lfo.type = 'square';
+      lfo.frequency.value = 35;
+      lfo.connect(depth).connect(chop.gain);
+      voice.connect(chop);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, s);
+      env.gain.exponentialRampToValueAtTime(1.6, s + 0.012);
+      env.gain.setValueAtTime(1.6, s + dur * 0.6);
+      env.gain.exponentialRampToValueAtTime(0.0001, end);
+      for (const [f, q, v] of [[420, 3, 1], [1150, 5, 0.6]] as const) {
+        const bp = ctx.createBiquadFilter(), g = ctx.createGain();
+        bp.type = 'bandpass';
+        bp.frequency.value = f;
+        bp.Q.value = q;
+        g.gain.value = v;
+        chop.connect(bp).connect(g).connect(env);
+      }
+      env.connect(this.out!);
+      for (const o of [voice, lfo]) { o.start(s); o.stop(end + 0.02); }
     }
   }
 
@@ -1110,9 +1207,11 @@ class Sfx {
   /**
    * One beat of the music. Frames arrive unevenly, so each beat is placed exactly one
    * beat after the last on the audio clock, as long as the game is roughly there too.
-   * beat: which beat of the bar, from 0. layers: how many of the style's layers play, 1 to 5.
+   * beat: which beat of the bar, from 0. layers: how many of the style's layers play, 0 to 7.
+   * boss: how many of the Silencer's own music's layers play alongside. mainVol, bossVol: how
+   * loud each music is, 0 to 1.
    */
-  beat(seconds: number, beat: number, meter: Meter, layers: number) {
+  beat(seconds: number, beat: number, meter: Meter, layers: number, boss = 0, mainVol = 1, bossVol = 1) {
     const ctx = this.ctx;
     if (!ctx) return;
     const ahead = Math.min(BEAT_AHEAD_MAX, Math.max(BEAT_AHEAD, this.frameGap * 1.2));
@@ -1123,7 +1222,7 @@ class Sfx {
     // The echo is timed in quarters, whatever note the beat is.
     if (beat === 0) this.applyTint(seconds / meter.unit);
     this.playing = Math.min(layers, this.layerCap);
-    if (!this.muted) this.music.beat(at, seconds, beat, meter, this.playing);
+    if (!this.muted) this.music.beat(at, seconds, beat, meter, this.playing, Math.min(boss, this.layerCap), mainVol, bossVol);
   }
 
   /** How long the last frame took (s): beats go further ahead on a slow device. */

@@ -312,15 +312,15 @@ function drawLead(g: Game, x: number, y: number, s: number) {
  */
 /** The boss's name, and a circle for each size he has left. */
 function drawBoss(g: Game, cx: number, y: number, s: number) {
-  const n = g.neon, B = g.boss!;
-  n.text('THE SILENCER', cx - s * 0.4, y, s * 0.55, COLORS.danger, 'right');
+  const n = g.neon, B = g.boss!, a = B.named;
+  n.text('THE SILENCER', cx - s * 0.4, y, s * 0.55, COLORS.danger, 'right', a);
   n.world();
   const wx = n.camX + (cx + s * 0.4) / n.unit + 3, wy = n.viewTop + y / n.unit;
   for (let i = 0; i < DIFF.bossHits; i++) {
     const p = new Path2D(), x = wx + i * 9, left = i < B.hp;
     p.arc(x, wy, 3, 0, Math.PI * 2);
     if (left) { p.moveTo(x + 1.2, wy); p.arc(x, wy, 1.2, 0, Math.PI * 2); }
-    n.glow(p, COLORS.danger, 0.5, left ? 1 : 0.25);
+    n.glow(p, COLORS.danger, 0.5, (left ? 1 : 0.25) * a);
   }
   n.screen();
 }
@@ -384,7 +384,7 @@ export function drawHud(g: Game) {
     // Bigger, he scores more: the multiplier sits to the left of the score.
     if (g.multiplier > 1) n.text('×' + g.multiplier, n.w - s * SCORE_RIGHT - n.wordWidth(score, s) - s * 0.5, pad, s * 0.8, '#ffe680', 'right');
     n.text(g.levelLabel + (DIFF.beatOn ? `  ·  ${Math.round(g.beat.bpm)} BPM` : ''), cx, pad, s * 0.7, '#ffb21a');
-    if (g.boss && !g.boss.visitor) drawBoss(g, cx, pad + s * 1.15, s);
+    if (g.boss && g.boss.named > 0) drawBoss(g, cx, pad + s * 1.15, s);
     if (DIFF.beatOn) drawBar(g, n.w - s * SCORE_RIGHT, pad + s * 1.1, s);
     n.world();
     drawSizes(g, n.camX + (pad / n.unit) + 4, n.viewTop + pad / n.unit + 1);

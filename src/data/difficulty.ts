@@ -133,6 +133,7 @@ export const DIFF_KNOBS = {
   bossAhead: knob('Boss', 'How far ahead of Wavell he stands (u, at most the edge of the view)', 150, 60, 200, 1),
   bossSpeed: knob('Boss', 'His walk to the right (u/s)', 60, 0, 200, 1),
   bossRun: knob('Boss', 'Fastest he gets away when closed in on (u/s)', 170, 20, 400, 5),
+  bossFirst: knob('Boss', 'Wait before his first power, after his glare (s)', 1, 0, 10, 0.1),
   bossRest: knob('Boss', 'Rest between powers in phase 1 (s)', 2.4, 0.2, 8, 0.05),
   bossRestStep: knob('Boss', '… shorter each phase (s)', 0.45, 0, 2, 0.05),
   bossDouble: knob('Boss', 'Last phase: chance of a power straight after another', 0.3, 0, 1, 0.05),

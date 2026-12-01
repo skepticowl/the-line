@@ -499,7 +499,7 @@ export function createBossEditor(neon: Neon, root: HTMLElement): Editor {
       build();
     });
     const used = Object.entries(BOSS.powers).filter(([, p]) => p.steps.some((st) => st.shape === view.name)).map(([k]) => k);
-    if (!['blob', 'flat', 'saw'].includes(view.name)) {
+    if (!['blob', 'flat', 'saw', 'urchin'].includes(view.name)) {
       button(r, 'Delete shape', () => {
         if (used.length) { status(`Used by: ${used.join(', ')}. Change those steps first.`); return; }
         snapshot();
@@ -516,10 +516,10 @@ export function createBossEditor(neon: Neon, root: HTMLElement): Editor {
       num(box, 'Ripple (u)', s.wobble, 0.1, (v) => (s.wobble = v), 0, 8);
       num(box, 'Eyes drift (u)', s.drift, 0.5, (v) => (s.drift = v), 0, 20);
     } else if (s.kind === 'saw') {
-      el('h3', box, { textContent: 'Saw' });
+      el('h3', box, { textContent: s.spiky ? 'Urchin (he bristles into it when a bubble comes close)' : 'Saw' });
       num(box, 'Radius (u)', s.radius, 0.5, (v) => (s.radius = v), 4, 60);
-      num(box, 'Teeth', s.teeth, 1, (v) => (s.teeth = Math.round(v)), 0, 48);
-      num(box, 'Tooth length (u)', s.tooth, 0.1, (v) => (s.tooth = v), 0, 12);
+      num(box, s.spiky ? 'Spikes' : 'Teeth', s.teeth, 1, (v) => (s.teeth = Math.round(v)), 0, 48);
+      num(box, s.spiky ? 'Spike length (u)' : 'Tooth length (u)', s.tooth, 0.1, (v) => (s.tooth = v), 0, s.spiky ? 40 : 12);
     } else {
       el('h3', box, { textContent: 'Outline' });
       el('p', box, { className: 'help', textContent: `${s.pts.length} points, root to root (the roots stay on the line). Click a handle to select it.` });
