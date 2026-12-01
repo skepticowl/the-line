@@ -11,18 +11,20 @@ permissions:
   pages: write
   id-token: write
 
+# One deploy at a time. A newer push waits for the one in progress instead of cancelling
+# it halfway, which could leave the site without the last change.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Building and deploying are separate jobs: the deploy only starts once the uploaded
+  # site is registered, and re-running a failed deploy reuses that one upload instead of
+  # adding another copy, which deploy-pages refuses.
+  build:
     # Pages isn't available for private repositories on a free plan.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,5 +36,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
