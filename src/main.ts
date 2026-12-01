@@ -17,6 +17,9 @@ if (startAt >= 1) DIFF.startLevel = Math.floor(startAt);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const neon = new Neon(canvas);
 const game = new Game(neon, new Input(canvas));
+// ?size=3 starts every game that many sizes up (at most the biggest), for trying the later levels.
+const startSize = Number(new URLSearchParams(location.search).get('size'));
+if (startSize >= 1) game.startSize = Math.floor(startSize);
 game.loadNostalgia();
 game.loadControls();
 

@@ -197,8 +197,8 @@ Level 10 is the boss fight. On reaching it, every enemy on the line sinks, and T
 ### Beating him
 
 - He melts flat into the line (1.4 s), and one huge hump rolls away to the right, with 250 base points. No text shows.
-- After 3.5 s of quiet line, the levels start over at level 1 on the next loop, with a screen shake and no banner: THE LINE CONTINUES is written in the title's hand by the nearest of the two lines behind the game, going by from right to left at 40 u/s (its letters about 20 u high). The letters are that line itself, as faint as the rest of it. The score carries on, and levels go by what is scored since the loop started.
-- **Each loop counts 2 levels harder** for every ramp (crumble speed, spawn rates, tempo and so on): loop 2's level 1 plays like level 3. The level gates (Whiplashes, threats overlapping, two enemies a bar, floating bubbles) use the same harder level.
+- After 3.5 s of quiet line, the levels start over at level 1 on the next loop, with a screen shake and no banner: THE LINE CONTINUES is written in the title's hand by the nearest of the two lines behind the game, going by from right to left at 40 u/s (its letters about 20 u high). The letters are that line itself, as faint as the rest of it. The score carries on, and so does the count of levels: loop 2's level 1 costs like a level 11 (see [Levels](#levels)).
+- **Each loop counts 2 levels harder** for every ramp (crumble speed, spawn rates and so on): loop 2's level 1 plays like level 3. The tempo is the exception: it carries on from the boss (see [The beat](#the-beat)). The level gates (Whiplashes, threats overlapping, two enemies a bar, floating bubbles) use the same harder level.
 - The music keeps going with all its layers: from the second loop on, every level plays them all (seven for Epic).
 - **The time signature changes at random**: each new loop picks another one of the six (2/4, 3/4, 4/4, 5/4, 6/8, 7/8), different from the one playing, from the next bar. The audio menu can still change it. A new game starts in the one picked in the audio menu.
 - The HUD shows the loop: LOOP 2 · LEVEL 1.
@@ -262,7 +262,7 @@ Every score is multiplied by 1 + half Wavell's size: ×1 at no size, ×1.5, ×2,
 
 ### Levels
 
-- There are 10 levels. Each level costs 50 points more than the one before: level 2 starts at 50 points, level 3 at 150, level 4 at 300, level 5 at 500, level 6 at 750, level 7 at 1050, level 8 at 1400, level 9 at 1800 and level 10 at 2250. On later loops these count from the score the loop started at.
+- There are 10 levels. Each level costs 50 points more than the one before: level 2 starts at 50 points, level 3 at 150, level 4 at 300, level 5 at 500, level 6 at 750, level 7 at 1050, level 8 at 1400, level 9 at 1800 and level 10 at 2250. Later loops carry on the count, as if the levels went on past 10: loop 2's level 1 costs 550 points (like a level 11), its level 2 costs 600, and so on up to 950 for its level 9; loop 3's level 1 costs 1050.
 - A level-up shakes the screen and plays the level sound. There is no banner: the nearest of the two lines behind the game writes LEVEL 2, LEVEL 3 and so on (at level 10, the boss fight: THE SILENCER) in the title's hand, going by from right to left at 40 u/s, the same way as THE LINE CONTINUES after the boss. A new word replaces one still going by.
 - Level 10 is the last: the boss fight (see [The boss](#the-boss-the-silencer)). Beating him starts the levels over on the next loop, 2 levels harder.
 - The best score is saved in the browser.
@@ -274,7 +274,7 @@ Anything that gets harder is a ramp: a value at level 1, a change per level and 
 | Ramp | Level 1 | Per level | Limit |
 | --- | --- | --- | --- |
 | End of the line speed | 40 u/s | +2 | 80 u/s |
-| Tempo | 68 BPM | +2 | 120 BPM |
+| Tempo | 70 BPM | +2 | 120 BPM |
 | Sinepede segments | 1 | +0.2 | 4 |
 | Disturchin warning | 1.6 s | −0.07 | 0.8 s |
 | Disturchin distance ahead | 185 u | −6 | 110 u |
@@ -294,7 +294,7 @@ The game has no recorded soundtrack. Web Audio synthesizes every note as the gam
 
 - The beat is on by default (first knob of the Beat group in the difficulty editor).
 - The whole world runs at BPM / 75, so everything stays the same length in beats. At 75 BPM the walk cycle is exactly half a beat.
-- The tempo starts at 68 BPM, rises 2 BPM per level up to 120 (so the first levels run a little slower than the base 75, and level 9 plays at 84), and only changes at the start of a bar. After the boss, each loop switches to another time signature at random.
+- The tempo starts at 70 BPM, rises 2 BPM per level up to 120 (so the first levels run a little slower than the base 75, and level 9 plays at 86), and only changes at the start of a bar. After the boss it does not start over: loop 2's level 1 plays at 90 BPM (one step past the boss's 88), and from there it rises 1 BPM per level, on through every loop (loop 2's level 9 at 98, loop 3's level 1 at 100), up to 120. After the boss, each loop switches to another time signature at random.
 - The beat is counted in simulation steps (96 steps of 1/120 s per beat), never on a clock, so replays are exact.
 - The line lights up on each beat, brighter on the first beat of a bar, so the beat can be seen with the sound off.
 - **Enemies come in on the beat**: on the last beat of the bar, and from level 7 also on the beat half a bar before it. That is never more than two per bar. Kinds take turns: the one furthest past its due time goes next. A Sinepede is called 2 beats ahead of its cue beat, so its hum is heard first.

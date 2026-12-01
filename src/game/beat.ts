@@ -13,7 +13,7 @@
 // world runs no faster.
 
 import { DEFAULT_METER, type Meter } from '../core/music';
-import { DIFF, at } from '../data/difficulty';
+import { DIFF, tempo } from '../data/difficulty';
 
 export const BASE_BPM = 75;
 /** Simulation steps to a quarter note, at any tempo. */
@@ -33,14 +33,14 @@ export class BeatClock {
   /** A time signature waiting for the next bar. */
   private nextMeter: Meter | null = null;
 
-  /** Back to the first beat of a bar, at this level's tempo, in this time signature. */
-  reset(level: number, meter = this.nextMeter ?? this.meter) {
+  /** Back to the first beat of a bar, at this stage's tempo (see tempo()), in this time signature. */
+  reset(stage: number, meter = this.nextMeter ?? this.meter) {
     this.steps = 0;
     this.sinceBeat = 0;
     this.beatIndex = 0;
     this.meter = meter;
     this.nextMeter = null;
-    this.bpm = at('bpm', level);
+    this.bpm = tempo(stage);
   }
 
   /** Another time signature, from the next bar. */
@@ -76,9 +76,10 @@ export class BeatClock {
 
   /**
    * One simulation step. Says when a beat falls on it, and whether it starts a bar.
-   * The tempo only changes on a bar, so a level-up never trips the music.
+   * The tempo only changes on a bar, so a level-up never trips the music. The level
+   * sets the cue beats; the stage (levels played over every loop) sets the tempo.
    */
-  step(level: number): 'bar' | 'beat' | null {
+  step(level: number, stage = level): 'bar' | 'beat' | null {
     const n = this.steps++;
     this.cueLevel = level;
     if (n > 0) {
@@ -88,7 +89,7 @@ export class BeatClock {
     }
     if (this.beatIndex !== 0) return 'beat';
     if (this.nextMeter) { this.meter = this.nextMeter; this.nextMeter = null; }
-    this.bpm = at('bpm', level);
+    this.bpm = tempo(stage);
     return 'bar';
   }
 }

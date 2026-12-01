@@ -128,8 +128,9 @@
   "lifeEvery": 0,
   "startLevel": 1,
   "beatOn": 1,
-  "bpm": 68,
+  "bpm": 70,
   "bpmPer": 2,
   "bpmCap": 120,
+  "bpmLoopStep": 1,
   "cueTwoFrom": 7
 }

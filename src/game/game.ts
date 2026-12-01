@@ -177,7 +177,7 @@ export class Game {
   lineWord = END_WORD;
   /** Times the boss has been beaten this game: each loop starts the levels harder. */
   loop = 0;
-  /** The score this loop started at: levels go by what has been scored since. */
+  /** Where the score counts levels from: each loop carries on the count, so its levels cost like levels 11, 12 and on. */
   private loopBase = 0;
   private bossHush: (() => void) | null = null;
   /** The rolling saw has gone past Wavell. */
@@ -195,6 +195,8 @@ export class Game {
   private urchinClock = 0;
   /** Seconds of clear line still owed before the next threat, on the early levels. */
   private calm = 0;
+  /** A cheat (?size=N): he starts every game this many sizes up. */
+  startSize = 0;
   /** Seconds since a threat last came in, and how many were out there when last asked (from soloUntil on). */
   private sinceSpawn = 99;
   private threatsSeen = 0;
@@ -322,6 +324,7 @@ export class Game {
     // On the title he has already risen out of the line, or is doing it now.
     if (this.mode === 'title' && this.wavell.alive) this.wavell.hurry();
     else this.wavell.spawn(this.wavell.x);
+    this.wavell.size = Math.min(this.startSize, DIFF.growMax);
     this.morphT = MORPH_TIME;
     this.titleDust = null;
     this.mode = 'play';
@@ -363,13 +366,14 @@ export class Game {
     this.winT = 0;
     this.endWord = -1;
     this.loop = 0;
-    this.loopBase = 0;
+    // Started at a later level (?level=N), the score still starts at 0 but counts from that level's start.
+    this.loopBase = -levelStart(DIFF.startLevel);
     this.fx.clear();
     this.crumbles = [];
     // The start screen's music carries on, on the same beat and bar, and thins out to
     // level 1's one instrument. Without it, the game's music starts from the first bar.
     if (!this.titleMusic) {
-      this.beat.reset(this.ramp, meterById(audioPrefs.meter));
+      this.beat.reset(this.stage, meterById(audioPrefs.meter));
       sfx.restartMusic();
     }
     this.titleMusic = false;
@@ -482,6 +486,9 @@ export class Game {
 
   /** The level the difficulty ramps read: each loop after beating the boss counts some levels harder. */
   get ramp() { return this.level + this.loop * DIFF.loopBoost; }
+
+  /** How many levels have been played, counting every loop: loop 2's level 1 is stage 11. The tempo and the points a level costs go by it. */
+  get stage() { return this.level + this.loop * DIFF.lastLevel; }
 
   /** The boss is here, or has just been beaten: nothing else comes, and the end of the line crumbles at its own speed. */
   get bossTime() { return this.boss !== null || this.winT > 0; }
@@ -745,8 +752,8 @@ export class Game {
       this.winT -= dt;
       if (this.winT <= 0) {
         this.loop++;
-        this.loopBase = this.score;
         this.level = 1;
+        this.loopBase = this.score - levelStart(this.stage);
         this.playTime = 0;
         this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
         // No banner: THE LINE CONTINUES is written along the nearest line behind, right to left.
@@ -760,7 +767,7 @@ export class Game {
       }
     }
     // Level 10 is the last: the boss fight.
-    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.level + 1)) {
+    if (!this.bossTime && this.level < DIFF.lastLevel && this.score - this.loopBase >= levelStart(this.stage + 1)) {
       this.level++;
       this.levelUp();
       if (DIFF.lifeEvery > 0 && this.level % DIFF.lifeEvery === 0) this.lives++;
@@ -1052,7 +1059,7 @@ export class Game {
 
   /** On each beat: the music's next beat. */
   private stepBeat() {
-    const hit = this.beat.step(this.ramp);
+    const hit = this.beat.step(this.ramp, this.stage);
     if (!hit) return;
     this.onBeat = true;
     this.cue = this.beat.cueBeats;

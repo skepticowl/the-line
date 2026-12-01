@@ -923,6 +923,23 @@ describe('progress', () => {
     expect(g.level).toBe(DIFF.lastLevel);
   });
 
+  it('started at a later level, needs only that level\'s points to go up', () => {
+    const was = DIFF.startLevel;
+    DIFF.startLevel = 9;
+    try {
+      const g = headlessGame();
+      g.start();
+      expect(g.level).toBe(9);
+      expect(g.score).toBe(0);
+      g.score = levelStart(10) - levelStart(9) - 1;
+      g.tick(IDLE);
+      expect(g.level).toBe(9);
+      g.score++;
+      g.tick(IDLE);
+      expect(g.level).toBe(10);
+    } finally { DIFF.startLevel = was; }
+  });
+
   it('writes each new level along the line behind, going by right to left, THE SILENCER at the last', () => {
     const g = headlessGame();
     g.start();

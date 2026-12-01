@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sfx } from '../src/core/sfx';
-import { DIFF, at } from '../src/data/difficulty';
+import { DIFF, at, tempo } from '../src/data/difficulty';
 import { LAYERS, METERS, groupStarts, meterById } from '../src/core/music';
 import { BASE_BPM, BeatClock } from '../src/game/beat';
 import { HERALD_STEPS } from '../src/game/game';
@@ -190,6 +190,25 @@ describe('the beat in the game', () => {
   it('rises by 2 BPM per level, a whole number', () => {
     expect(at('bpm', 2) - at('bpm', 1)).toBe(2);
     expect(Number.isInteger(DIFF.bpmPer)).toBe(true);
+  });
+
+  it('after the boss, carries on from one step past him and rises by 1 BPM a level', () => {
+    const last = DIFF.lastLevel, boss = tempo(last);
+    expect(tempo(last + 1)).toBe(boss + DIFF.bpmPer);
+    expect(tempo(last + 1)).toBe(90);
+    expect(tempo(last + 2) - tempo(last + 1)).toBe(1);
+    expect(tempo(2 * last + 1) - tempo(2 * last)).toBe(1);
+    expect(tempo(500)).toBe(DIFF.bpmCap);
+  });
+
+  it('plays loop 2 at the tempo after the boss, not back at level 1\'s', () => {
+    DIFF.beatOn = 1;
+    const g = headlessGame();
+    g.start();
+    g.loop = 1;
+    g.level = 1;
+    for (let i = 0; i < 1000; i++) g.tick(IDLE);
+    expect(g.beat.bpm).toBe(tempo(DIFF.lastLevel + 1));
   });
 
   it.each([

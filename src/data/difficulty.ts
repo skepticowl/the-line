@@ -157,8 +157,9 @@ export const DIFF_KNOBS = {
 
   beatOn: knob('Beat', 'On (1) or off (0)', 1, 0, 1, 1),
   bpm: knob('Beat', 'Tempo at level 1 (BPM)', 75, 40, 200, 1),
-  bpmPer: knob('Beat', '… added per level', 2, 0, 20, 0.5),
+  bpmPer: knob('Beat', '… added per level', 2, 0, 20, 1),
   bpmCap: knob('Beat', '… at most', 120, 40, 300, 1),
+  bpmLoopStep: knob('Beat', '… added per level after the boss, rising on from where it got to', 1, 0, 20, 1),
   cueTwoFrom: knob('Beat', 'Enemies on beats 2 and 4 from level (before: only 4)', 6, 1, 30, 1),
 };
 
@@ -182,12 +183,24 @@ export function at(k: RampKey, level: number) {
   return DIFF[`${k}Per` as DiffKey] < 0 ? Math.max(cap, v) : Math.min(cap, v);
 }
 
+/**
+ * The tempo at a stage: how many levels have been played, counting every loop (loop 2's
+ * level 1 is stage 11). Up to the boss it follows the bpm ramp. After him it does not
+ * start over: it carries on from one step past the boss, rising by bpmLoopStep a level.
+ */
+export function tempo(stage: number) {
+  const last = DIFF.lastLevel;
+  if (stage <= last) return at('bpm', stage);
+  return Math.min(DIFF.bpmCap, at('bpm', last + 1) + (stage - last - 1) * DIFF.bpmLoopStep);
+}
+
 // Saving difficulty.json from the editor updates a running game instead of reloading it.
 if (import.meta.hot) import.meta.hot.accept('./difficulty.json', (m) => { if (m) Object.assign(DIFF, savedValues(m.default)); });
 
 /**
  * The score a level starts at. Each level costs levelScore more than the one before:
  * at 50, level 2 starts at 50, level 3 at 150, level 4 at 300, level 10 at 2250.
+ * Later loops go on counting (pass the stage): loop 2's level 1 costs like a level 11.
  */
 export function levelStart(level: number) {
   return DIFF.levelScore * (level - 1) * level / 2;
