@@ -32,7 +32,7 @@ import { Input, usesTouch, type Controls } from '../core/input';
 import { SpringLine } from './line';
 import { COLORS, Neon, clamp, rand, smooth } from '../core/neon';
 import { audioPrefs } from '../core/audioPrefs';
-import { LAYERS, MAX_LAYERS, METERS, meterById } from '../core/music';
+import { LAYERS, MAX_LAYERS, meterById, shorterMeter } from '../core/music';
 import { sfx } from '../core/sfx';
 import { WHIP_CRACK_AT } from '../core/cues';
 import { DIFF, at, levelStart } from '../data/difficulty';
@@ -41,6 +41,7 @@ import { TUNE } from '../data/tune';
 import { mark } from '../data/anim';
 import { SEG_W, Sinepede, type Side } from './actors/sinepede';
 import { Urchin } from './actors/urchin';
+import { Quake, SAW_OPEN, SAW_CLOSE } from './actors/quake';
 import { BUBBLE_GREEN, BubbleBurst } from './actors/bubble';
 import { Wavell, type Attack, HEIGHT as WAVELL_HEIGHT } from './actors/wavell';
 import { WORM_W, Worm } from './actors/worm';
@@ -83,8 +84,14 @@ interface Span { x0: number; x1: number; shift?: (d: number) => void; end: () =>
 export interface RageWave { x: number; from: number; dir: 1 | -1; side: 1 | -1; delay: number; age: number }
 /** Rage's waves: how many each way, the beat between them (s), their height and width (u). */
 const RAGE_AMP = 50, RAGE_WIDTH = 15;
-/** How fast Rage draws the sparkles in to him (u/s). */
-const RAGE_PULL = 320;
+/** The pointer this close to his middle (u, at his smallest: about his body's width) stops him walking. */
+const MOUSE_HALF = 8;
+/**
+ * How fast Rage draws the sparkles in to him (u/s), and the small, fast loops they spin in
+ * on the way: how fast they go round (u/s) and how quickly (radians/s). About 8 u across,
+ * three and a half a second; going round faster than they come in, so they really loop.
+ */
+const RAGE_PULL = 110, RAGE_LOOP = 170, RAGE_SPIN = 22;
 /** Past his hands, how far the line he holds takes to come back down to rest (u, at size 0). */
 const GRIP_FALL = 17;
 /** The Killerwave comes up with its head at most this far behind him (u). */
@@ -158,6 +165,12 @@ export class Game {
    */
   herald: { steps: number; beats: number | null; due: boolean; count: number; speed: number; side: Side } | null = null;
   urchins: Urchin[] = [];
+  /** The Quake running along the line, if one is. */
+  quake: Quake | null = null;
+  /** The level (loop * 100 + level) the quake count is for, how many have come in it, and the seconds of it played. */
+  private quakeLv = -1;
+  private quakes = 0;
+  private quakeClock = 0;
   worms: Worm[] = [];
   whiplashes: Whiplash[] = [];
   bubbles: BubbleBurst[] = [];
@@ -232,6 +245,8 @@ export class Game {
   private taught = new Set<string>();
   /** The levels of this loop the boss has visited. */
   private visited = new Set<number>();
+  /** The level of this loop he visits in (0: none), picked at random each loop between visitLevel and visitLevelTo. */
+  visitLevel = 0;
   /**
    * The music hushing for the Silencer: once it is quiet he comes up. visit: the power he
    * brings to a visit, or null for the fight. t: seconds left. from: the layers playing when it began.
@@ -279,6 +294,18 @@ export class Game {
   constructor(readonly neon: Neon, readonly input: Input) {
     try { this.best = Number(localStorage.getItem(STORE)) || 0; } catch { /* storage blocked */ }
     input.onKey.set('KeyM', () => sfx.toggleMute());
+    // The mouse steers from where Wavell stands, on screen, while there is a game to play.
+    input.anchor = () => {
+      const W = this.wavell, n = this.neon;
+      if (this.mode !== 'play' || this.paused || this.audio.open || !W.alive) return null;
+      // Where the camera holds him, not where he is drawn: the camera trails him a little as he
+      // walks, which would carry him onto a pointer near him and stop him, over and over.
+      // The line at rest, not where it is now: his weight dents it, which would carry it past a
+      // pointer just across it and send him back through, over and over.
+      const x = n.ox + n.viewW * n.focus * n.unit, y = n.oy + n.toScreen(W.x, 0)[1];
+      const bubble = W.flying ? n.oy + n.toScreen(W.x, W.by)[1] : NaN;
+      return [x, y, MOUSE_HALF * W.scale * n.unit, bubble];
+    };
     input.onKey.set('Escape', () => { this.menuAsked = true; });
     input.onKey.set('BrowserBack', () => { this.backAsked = true; });
     input.onKey.set('KeyF', () => { void toggleFullscreen(); });
@@ -379,6 +406,8 @@ export class Game {
     this.pulses = [];
     this.tidals = [];
     this.knot = null;
+    this.quake?.end();
+    this.quake = null;
     this.rageWaves = [];
     this.orca = null;
     this.orcaClock = 0;
@@ -386,9 +415,11 @@ export class Game {
     this.rageClock = 0;
     this.rageLv = -1;
     this.rageDropped = -1;
+    this.quakeLv = -1;
     this.boss = null;
     this.summons = null;
     this.visited.clear();
+    this.visitLevel = this.pickVisit();
     this.levelFrom = 0;
     this.winT = 0;
     this.endWord = -1;
@@ -436,6 +467,8 @@ export class Game {
     this.pulses = [];
     this.tidals = [];
     this.knot = null;
+    this.quake?.end();
+    this.quake = null;
     this.rageWaves = [];
     this.orca = null;
     this.orcaClock = 0;
@@ -607,6 +640,7 @@ export class Game {
     this.titleDust?.update(dt, this.neon, this.time);
     if (this.titleDust?.done) this.titleDust = null;
     let controls: Controls = this.mode === 'play' ? { ...this.input } : NO_INPUT;
+    if (this.mode === 'play' && this.input.mouseOn) controls = this.mouseControls(controls);
     // The world keeps the beat's tempo, on the start screen too once its music plays.
     this.acc += dt * (DIFF.beatOn && (this.mode !== 'title' || this.titleMusic) ? this.beat.speed : 1);
     while (this.acc >= STEP) {
@@ -617,6 +651,27 @@ export class Game {
     this.hum();
     this.crawl();
     drawGame(this, dt);
+  }
+
+  /**
+   * Playing with the mouse: the pointer on the other side of the line from him sends him
+   * through it, and the wheel turned away from the line floats him off it. Turned towards
+   * the line it does nothing on the line: the pointer says which side he is on. In the
+   * bubble, the pointer (and the wheel's hold) steers it, and pushing it into the line lands
+   * it: with the pointer past the line, he goes straight on through it once he is down.
+   */
+  private mouseControls(c: Controls): Controls {
+    const W = this.wavell, inp = this.input, out = { ...c };
+    if (W.flying) return out;
+    const wheel = inp.wheelPressed, side = inp.pointerSide;
+    if (wheel && wheel === -W.side) {
+      if (wheel < 0) out.upPressed = true;
+      else out.downPressed = true;
+    } else if (side && side !== W.side && W.state !== 'flip') {
+      if (W.side > 0) out.downPressed = true;
+      else out.upPressed = true;
+    }
+    return out;
   }
 
   /** The nearest Worm is heard crawling from when it appears: its drone swells as it gets close. */
@@ -718,7 +773,7 @@ export class Game {
       this.endWord += dt;
       if (endWordGone(this.neon.viewW, this.endWord, this.lineWord)) this.endWord = -1;
     }
-    if (this.mode === 'over') { this.overT += dt; this.updateSinepedes(dt); this.updateUrchins(dt); this.idleBoss(dt); this.keepApart(); return; }
+    if (this.mode === 'over') { this.overT += dt; this.updateSinepedes(dt); this.updateUrchins(dt); this.updateQuake(dt); this.idleBoss(dt); this.keepApart(); return; }
 
     this.playTime += dt;
     if (DIFF.beatOn) this.stepBeat();
@@ -803,6 +858,7 @@ export class Game {
     this.updateTidals(dt);
     this.updateRefluxes(dt);
     this.updateRage(dt);
+    this.updateQuake(dt);
     this.updateOrca(dt);
     if (this.hintT > 0) this.hintT -= dt;
     this.handleDeath();
@@ -813,19 +869,25 @@ export class Game {
       if (this.winT <= 0) {
         this.loop++;
         this.visited.clear();
+        this.visitLevel = this.pickVisit();
         this.levelFrom = this.score;
         this.level = 1;
         this.loopBase = this.score - levelStart(this.stage);
         this.playTime = 0;
-        this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
+        // Every enemy is due at once: from the first moment of a new loop they all come, together.
+        this.sineClock = at('sineEvery', this.ramp);
+        this.urchinClock = at('urchinEvery', this.ramp);
+        this.wormClock = at('wormEvery', this.ramp);
+        this.bubbleClock = at('bubbleEvery', this.ramp);
+        this.backClock = DIFF.backCheck;
+        this.refluxClock = DIFF.refluxCheck;
         // No banner: THE LINE CONTINUES is written along the nearest line behind, right to left.
         this.tremor = 1.2;
         this.neon.shake = 1.5;
         sfx.play('level');
         this.write(END_WORD);
-        // A new time signature, at random: it comes in on the next bar.
-        const others = METERS.filter((m) => m.id !== this.beat.meter.id);
-        this.beat.setMeter(others[Math.floor(Math.random() * others.length)]);
+        // A time signature with a shorter bar, so the enemies' cues come closer: it comes in on the next bar.
+        this.beat.setMeter(shorterMeter(this.beat.meter));
       }
     }
     // Level 10 is the last: the boss fight.
@@ -839,19 +901,20 @@ export class Game {
     this.maybeVisit();
   }
 
-  /** Which visit of the loop this level has, 1 or 2, or 0 if none. */
-  private visitOf(level: number) {
-    if (level >= DIFF.lastLevel) return 0;
-    return level === DIFF.visitFirst ? 1 : level === DIFF.visitSecond ? 2 : 0;
+  /** The level he visits in this loop: visitLevel, or any up to visitLevelTo, at random (0: none). */
+  private pickVisit() {
+    const a = DIFF.visitLevel, b = Math.max(a, DIFF.visitLevelTo);
+    if (a <= 0) return 0;
+    return a + Math.floor(Math.random() * (b - a + 1));
   }
 
   /**
-   * Partway through a visit level, once the line is quiet, the boss comes to check on
-   * Wavell: one power, and he goes. The first loop he shows the cat, then the saw; after
-   * that any power but the front wave, kept for the fight.
+   * Near the end of his visit level, once the line is quiet, the boss comes to check on
+   * Wavell: one power, and he goes. The first loop he shows the cat; after that any power
+   * but the front wave, kept for the fight.
    */
   private maybeVisit() {
-    const W = this.wavell, k = this.visitOf(this.level);
+    const W = this.wavell, k = this.visitLevel > 0 && this.level === this.visitLevel && this.level < DIFF.lastLevel;
     if (!k || this.visited.has(this.level) || this.bossTime || this.mode !== 'play' || this.quiet) return;
     // Partway through it (counted from when it began, so a game started at a later level,
     // or jumped to one, gets a visit too), but not with the next level already due.
@@ -861,7 +924,7 @@ export class Game {
     if (!W.alive || !W.onLine || W.state === 'appear' || this.whiplashes.length || this.refluxes.length || this.tidals.length || this.knot || this.raging || this.orca) return;
     this.visited.add(this.level);
     const others = Object.keys(BOSS.powers).filter((p) => !BOSS.powers[p].steps.some((s) => s.fire === 'slam') && BOSS.powers[p].steps.length);
-    const pick = this.loop === 0 ? (k === 1 ? 'cat' : 'saw') : others[Math.floor(Math.random() * others.length)];
+    const pick = this.loop === 0 ? 'cat' : others[Math.floor(Math.random() * others.length)];
     this.summon(BOSS.powers[pick] ? pick : others[0]);
   }
 
@@ -899,7 +962,6 @@ export class Game {
     this.boss.visit(power);
     // No shake: he comes up quietly, with a low tremble.
     this.bossHush = sfx.rumble(this.heard(1.5));
-    this.teach('visit', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet', 'THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet');
   }
 
   /** The nearest line behind starts writing a word, coming in at the right: a word still going by gives way. */
@@ -947,6 +1009,8 @@ export class Game {
 
   /** The line clears and the music goes quiet, then THE SILENCER climbs out of it ahead of Wavell. */
   private startBoss() {
+    this.quake?.end();
+    this.quake = null;
     for (const s of this.sinepedes) s.sink();
     for (const u of this.urchins) u.sink();
     for (const w of this.worms) w.sink();
@@ -989,7 +1053,11 @@ export class Game {
     const active = W.alive && W.state !== 'appear';
     B.update(dt, this.onBeat, active);
     // He walks on to the right, keeping out of reach, and gets away faster when closed in on.
-    if (B.state !== 'melt' && B.state !== 'done' && !B.away && active) {
+    if (B.visitor && (B.state === 'leave' || B.state === 'melt')) {
+      // Leaving after a visit, he keeps going right as he sinks, so Wavell never walks into him.
+      const ahead = B.x - W.x;
+      B.x += clamp(DIFF.bossSpeed * 2 + (this.bossAhead - ahead) * 2.5, DIFF.bossSpeed * 2, DIFF.bossRun * 1.5) * dt;
+    } else if (B.state !== 'melt' && B.state !== 'done' && !B.away && active) {
       const reach = this.bossReach, ahead = B.x - W.x;
       B.x += clamp(DIFF.bossSpeed + (this.bossAhead - ahead) * 2.5, 0, DIFF.bossRun) * dt;
       B.x = Math.min(B.x, W.x + reach);
@@ -1247,7 +1315,8 @@ export class Game {
 
   /** On each beat: the music's next beat. */
   private stepBeat() {
-    const hit = this.beat.step(this.ramp, this.stage);
+    // After the boss, enemies come in on two beats a bar from the start.
+    const hit = this.beat.step(this.loop > 0 ? Math.max(this.ramp, DIFF.cueTwoFrom) : this.ramp, this.stage);
     if (!hit) return;
     this.onBeat = true;
     this.cue = this.beat.cueBeats;
@@ -1328,13 +1397,13 @@ export class Game {
    * each kind still gets its turn.
    */
   private canSpawn() {
-    if (this.bossTime || this.rageWaves.length > 0 || (this.knot !== null && !this.knot.waiting)) return false;
-    if (this.ramp <= DIFF.soloUntil) return this.calm <= 0 && !this.threatsAround();
+    if (this.bossTime || this.quake || this.rageWaves.length > 0 || (this.knot !== null && !this.knot.waiting)) return false;
+    if (this.loop === 0 && this.ramp <= DIFF.soloUntil) return this.calm <= 0 && !this.threatsAround();
     // One more out there than last asked: something just came in, and the gap starts over.
     const n = this.threatCount();
     if (n > this.threatsSeen) this.sinceSpawn = 0;
     this.threatsSeen = n;
-    return this.sinceSpawn >= DIFF.spawnGap && n < Math.floor(at('threatMax', this.ramp));
+    return this.sinceSpawn >= DIFF.spawnGap && n < this.threatCap;
   }
 
   /**
@@ -1342,7 +1411,7 @@ export class Game {
    * So they take turns: the one furthest past its time goes next.
    */
   private mostOverdue(): EnemyKind | null {
-    const W = this.wavell, t = this.playTime, l = this.ramp;
+    const W = this.wavell, t = this.played, l = this.ramp;
     const free = this.whiplashes.length === 0 && this.refluxes.length === 0;
     const late: [EnemyKind, number][] = [];
     if (l >= DIFF.sineLevel) late.push(['sine', this.sineClock / at('sineEvery', l)]);
@@ -1354,6 +1423,11 @@ export class Game {
     const due = late.filter((k) => k[1] >= 1).sort((a, b) => b[1] - a[1]);
     return due.length ? due[0][0] : null;
   }
+
+  /** Seconds into the level, as the enemies' first-after times read it: after the boss, every kind may come from the start. */
+  private get played() { return this.loop > 0 ? Infinity : this.playTime; }
+  /** How many threats may be out at once: after the boss, as many as ever (threatMaxCap) from the start. */
+  private get threatCap() { return Math.floor(this.loop > 0 ? DIFF.threatMaxCap : at('threatMax', this.ramp)); }
 
   /** May this kind come in now? */
   private takes(kind: EnemyKind) {
@@ -1422,7 +1496,7 @@ export class Game {
     const W = this.wavell;
     if (!this.canSpawn()) return;
     this.urchinClock += dt;
-    if (!W.alive || W.state === 'appear' || this.quiet || this.playTime < DIFF.urchinFrom) return;
+    if (!W.alive || W.state === 'appear' || this.quiet || this.played < DIFF.urchinFrom) return;
     if (this.urchinClock < at('urchinEvery', this.ramp) || !this.takes('urchin')) return;
     // Far ahead at first, closer every level, and always further than he can walk in the
     // warning, so he can stop. Always ahead, even when he has turned round: behind him is
@@ -1444,7 +1518,7 @@ export class Game {
 
   private spawnWorms(dt: number) {
     const W = this.wavell, n = this.neon;
-    if (!W.alive || W.state === 'appear' || this.playTime < DIFF.wormFrom) return;
+    if (!W.alive || W.state === 'appear' || this.played < DIFF.wormFrom) return;
     // Worms come faster for players who hide under the line.
     if (this.quiet || !this.canSpawn()) return;
     this.wormClock += dt * (W.under ? DIFF.wormUnder : 1);
@@ -1550,7 +1624,7 @@ export class Game {
   private updateWhiplashes(dt: number) {
     const W = this.wavell, L = this.line, n = this.neon;
     if (this.canSpawn()) this.backClock += dt;
-    if (!this.quiet && this.takes('back') && this.canSpawn() && this.backClock > DIFF.backCheck && this.ramp >= DIFF.backLevel && this.playTime > DIFF.backFrom && W.alive && W.state !== 'appear' && this.whiplashes.length === 0 && this.refluxes.length === 0 && this.whiplashStart < W.x - WHIPLASH_ROOM) {
+    if (!this.quiet && this.takes('back') && this.canSpawn() && this.backClock > DIFF.backCheck && this.ramp >= DIFF.backLevel && this.played > DIFF.backFrom && W.alive && W.state !== 'appear' && this.whiplashes.length === 0 && this.refluxes.length === 0 && this.whiplashStart < W.x - WHIPLASH_ROOM) {
       this.backClock = 0;
       if (Math.random() < at('backChance', this.ramp)) {
         this.whiplashes.push(whiplash(this.whiplashStart, this.inBeats(1.1)));
@@ -1641,7 +1715,7 @@ export class Game {
     const W = this.wavell, L = this.line, n = this.neon;
     if (this.canSpawn()) this.bubbleClock += dt;
     const every = at('bubbleEvery', this.ramp);
-    if (!this.quiet && this.takes('bubble') && this.canSpawn() && W.alive && W.state !== 'appear' && this.playTime > DIFF.bubbleFrom && this.bubbleClock > every) {
+    if (!this.quiet && this.takes('bubble') && this.canSpawn() && W.alive && W.state !== 'appear' && this.played > DIFF.bubbleFrom && this.bubbleClock > every) {
       const x = W.x + rand(60, 170);
       if (!this.clash(x, BUBBLE_ROOM)) {
         this.bubbleClock = rand(-1, 0);
@@ -1761,14 +1835,17 @@ export class Game {
       // Anywhere around him, behind too.
       this.addSparkle(W.x + rand(-130, 150), Math.random() < 0.5);
     }
-    // Rage draws every sparkle to him, quickly, through the line too.
+    // Rage draws every sparkle to him, through the line too, spinning in small fast loops.
     const pull = this.raging && W.alive && W.onLine;
     const px = W.x, py = L.sample(W.x) - (W.under ? -1 : 1) * 12 * W.scale;
     for (const s of this.sparkles) {
       if (pull) {
-        const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 8);
-        s.vx += ((dx / d) * RAGE_PULL - s.vx) * k;
-        s.vy += ((dy / d) * RAGE_PULL - s.vy) * k;
+        const dx = px - s.x, dy = py - s.y, d = Math.hypot(dx, dy) || 1;
+        // Straight in towards him, plus a turning push that runs it round in little circles
+        // (each its own way round, from its own start). The loops shrink close in, so each one lands.
+        const a = this.time * RAGE_SPIN * (s.p < 3 ? 1 : -1) + s.p, loop = Math.min(RAGE_LOOP, d * 6);
+        s.vx = (dx / d) * RAGE_PULL + Math.cos(a) * loop;
+        s.vy = (dy / d) * RAGE_PULL + Math.sin(a) * loop;
         // Never overshooting him.
         const step = Math.min(1, d / Math.max(1e-6, Math.hypot(s.vx, s.vy) * dt));
         s.vx *= step; s.vy *= step;
@@ -1832,7 +1909,7 @@ export class Game {
     if (!this.quiet && this.takes('reflux') && this.canSpawn() && this.refluxClock > DIFF.refluxCheck) {
       this.refluxClock = 0;
       const incoming = this.sinepedes.some((s) => s.x > n.camX + n.viewW * 0.9);
-      if (W.alive && W.state !== 'appear' && this.playTime > DIFF.refluxFrom && this.refluxes.length === 0 && this.whiplashes.length === 0 && !incoming &&
+      if (W.alive && W.state !== 'appear' && this.played > DIFF.refluxFrom && this.refluxes.length === 0 && this.whiplashes.length === 0 && !incoming &&
           Math.random() < at('refluxChance', this.ramp)) {
         const dir = Math.random() < 0.5 ? 1 : -1;
         this.refluxes.push(reflux(dir > 0 ? -12 : n.viewW + 12, dir, Math.random() < 0.5 ? 1 : -1, W, this.inBeats(0.9)));
@@ -1863,6 +1940,65 @@ export class Game {
       }
     }
     this.refluxes = this.refluxes.filter((r) => r.sx > -40 && r.sx < n.viewW + 40);
+  }
+
+  /** How many Quakes a level brings: none before quakeLevel, one from it, two from quakeTwice (the boss's level has none). */
+  quakesIn(ramp: number) { return ramp >= DIFF.quakeTwice ? 2 : ramp >= DIFF.quakeLevel ? 1 : 0; }
+
+  /**
+   * The Quake: once or twice a level from level 6, quakeAfter seconds into it and quakeGap
+   * apart, on a beat, while the line is otherwise quiet: no boss, no power-up going, Wavell
+   * on the line, and the end of the line off the screen. A fuzz closes in on him from both
+   * edges of the screen; when it meets at him the whole line turns into a saw. On the line
+   * he takes one hit, with no knockback; a bubble that touches the teeth bursts.
+   */
+  private updateQuake(dt: number) {
+    const W = this.wavell, L = this.line, n = this.neon;
+    const lv = this.loop * 100 + this.level;
+    if (lv !== this.quakeLv) { this.quakeLv = lv; this.quakes = 0; this.quakeClock = 0; }
+    if (W.alive && W.state !== 'appear' && !this.quake) this.quakeClock += dt;
+    if (!this.quake && this.mode === 'play' && !this.quiet && !this.bossTime && this.level < DIFF.lastLevel && this.onBeat
+      && this.quakes < this.quakesIn(this.ramp) && this.quakeClock >= (this.quakes ? DIFF.quakeGap : DIFF.quakeAfter)
+      && this.endX < n.camX && !this.knot && !this.raging && !this.orca && W.alive && W.state === 'ground') this.startQuake();
+    const q = this.quake;
+    if (!q) return;
+    q.update(dt, W.x);
+    if (q.justCut) {
+      // The fronts meet: the wobble stops dead, and the saw's buzz takes over, with a jolt.
+      q.hush?.();
+      q.hush = sfx.whirr(this.heard(q.hold + SAW_OPEN + SAW_CLOSE));
+      n.shake = Math.max(n.shake, 0.9);
+    }
+    // The line trembles where the fuzz has reached, harder as it closes in, and all of it under the saw.
+    const left = Math.max(this.endX, n.camX - 20), right = n.camX + n.viewW + 20;
+    if (q.state === 'close') {
+      const k = q.closing, [l, r] = q.fronts;
+      for (const [a, b] of [[left, Math.min(l, right)], [Math.max(r, left), right]]) {
+        if (b > a && Math.random() < 0.3 + 0.6 * k) L.impulse(rand(a, b), rand(-6, 6) * (0.4 + k), 3);
+      }
+      n.shake = Math.max(n.shake, 0.25 * k);
+    } else {
+      if (right > left) for (let i = 0; i < 3; i++) if (Math.random() < 0.4 * q.teeth) L.impulse(rand(left, right), rand(-6, 6), 3);
+      n.shake = Math.max(n.shake, 0.35 * q.teeth);
+    }
+    if (this.mode === 'play' && W.alive && q.harmful) {
+      // One hit on the line, as it cuts or as he lands on it; none after.
+      if (W.onLine && !q.hit) { q.hit = true; W.hurt('zap'); }
+      // A bubble that touches the teeth bursts.
+      else if (W.flying && Math.abs(W.by - L.sample(W.x)) < W.bubbleR + q.reach) W.hurt('pop');
+    }
+    if (q.state === 'done') { q.hush?.(); this.quake = null; }
+  }
+
+  /** A Quake now: the fuzz starts at the edges of the screen (the end of the line, if that is on it). For the game, and the lab. */
+  startQuake() {
+    const W = this.wavell, n = this.neon;
+    const left = W.x - Math.max(this.endX, n.camX), right = n.camX + n.viewW - W.x;
+    this.quake = new Quake(W.x, Math.max(0, left), Math.max(0, right), this.inBeats(DIFF.quakeWarn), DIFF.quakeHold);
+    this.quake.hush = sfx.sawWobble(this.heard(DIFF.quakeWarn));
+    this.quakes++;
+    this.quakeClock = 0;
+    this.teach('quake', 'QUAKE: when the two ends meet you, the line turns into a saw. Float high before they do', 'QUAKE: when the two ends meet you, the line turns into a saw. Float ({up}) high before they do');
   }
 
   /**

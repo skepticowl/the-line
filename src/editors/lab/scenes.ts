@@ -62,6 +62,11 @@ export const SCENES: Scene[] = [
       g.knot = new RageKnot(ahead(g, 50), 12);
       g.urchins.push(new Urchin(ahead(g, 160), 0.2, 9));
       const w = new Worm(ahead(g, -90), 0); w.state = 'move'; g.worms.push(w);
+      // Sparkles all round, for Rage to draw in.
+      for (const [dx, dy] of [[-110, -45], [-40, 40], [130, -60], [200, 35], [90, 55], [240, -30]]) {
+        const x = ahead(g, dx);
+        g.sparkles.push({ x, y: g.line.sample(x) + dy, vx: 0, vy: 0, life: 8, max: 8, gold: dx > 150, p: (dx + 200) / 70 });
+      }
     },
   },
   {
@@ -99,6 +104,14 @@ export const SCENES: Scene[] = [
   {
     name: 'Sinepede: runs into him on his side', dur: 2.5,
     setup: (g) => { ready(g); g.sinepedes.push(new Sinepede(ahead(g, 70), 100, 1, 1)); },
+  },
+  {
+    name: 'Quake: float before the ends meet', dur: 6, keys: [['upPressed', 1.4], ['downPressed', 4.4], ['down', 4.4, 5]],
+    setup: (g) => { ready(g); g.startQuake(); },
+  },
+  {
+    name: 'Quake: caught on the line', dur: 4,
+    setup: (g) => { ready(g); g.startQuake(); },
   },
   {
     name: 'Disturchin: wait it out', dur: 2.6,

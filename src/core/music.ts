@@ -56,6 +56,17 @@ const pulseStarts = (m: Meter) => {
 };
 /** A step of three eighths is split in three, not four: the kth sixteenth falls here, as a share of the step. */
 const TRIPLET = [0, 1 / 3, 2 / 3, 5 / 6];
+/** How long a bar of it lasts, in quarter notes: 5/4 is 5, 4/4 is 4, 7/8 is 3.5, 3/4 is 3, 2/4 and 6/8 are 2. */
+export const barQuarters = (m: Meter) => m.beats * m.unit;
+/**
+ * The time signature with the next shorter bar, so enemies (which come in once or twice a
+ * bar) come closer together: 5/4, 4/4, 7/8, 3/4, then 2/4. One already as short as they go stays.
+ */
+export function shorterMeter(m: Meter): Meter {
+  const len = barQuarters(m);
+  const shorter = METERS.filter((o) => barQuarters(o) < len - 1e-9).sort((a, b) => barQuarters(b) - barQuarters(a));
+  return shorter[0] ?? m;
+}
 export const DEFAULT_METER = METERS[2];
 export const meterById = (id: string) => METERS.find((m) => m.id === id) ?? DEFAULT_METER;
 
@@ -997,7 +1008,7 @@ registerProcessor('crush', Crush);
 /** How loud the music is, over the sound effects (SFX_VOLUME in sfx.ts). */
 const MUSIC_VOLUME = 0.5;
 /** The wobble bass's drive: a hard, rounded clip. */
-const GROWL = (() => {
+export const GROWL = (() => {
   const c = new Float32Array(1024);
   for (let i = 0; i < c.length; i++) { const x = (i / (c.length - 1)) * 2 - 1; c[i] = Math.tanh(4 * x) / Math.tanh(4); }
   return c;

@@ -29,26 +29,33 @@ Wavell walks right along a line while its end crumbles in behind him. He has to 
 
 ## Controls
 
-The player can change keys and joypad buttons under CONTROL in the menu. These are the defaults.
+The player can change keys and joypad buttons under CONTROL in the menu, and pick the keyboard, the mouse or the joypad there. These are the defaults.
 
-| Action | Keyboard | Joypad | Touch | LG TV remote |
-| --- | --- | --- | --- | --- |
-| Walk | ← → or A D | D-pad or left stick | Left thumb, sideways | ← → |
-| Go through the line | Towards it: ↓/S on top, ↑/W underneath | Towards it | Left thumb, towards the line | Towards it (↑ ↓) |
-| Float in a bubble | Away from it: ↑/W on top, ↓/S underneath | Away from it | Left thumb, away from the line | Away from it (↑ ↓) |
-| Pull | X or Ctrl | X | Right thumb, swipe sideways | CH − (or green) |
-| Wipe | Z, Shift or Space | A | Right thumb, swipe up or down | CH + (or red) |
-| Mute | M | | Speaker icon | |
-| Fullscreen | F (also in the installed app on a computer) | | Corners icon, under the audio icon (not in the installed app on a phone, which is fullscreen already) | |
-| Nostalgia (low-resolution look) | N | | Checkerboard icon | |
-| Pause | P | Start | | OK or Play, or Back |
-| Back to the start screen | Esc | Back | | Back, while paused |
+| Action | Keyboard | Joypad | Mouse | Touch | LG TV remote |
+| --- | --- | --- | --- | --- | --- |
+| Walk | ← → or A D | D-pad or left stick | Point left or right of Wavell | Left thumb, sideways | ← → |
+| Go through the line | Towards it: ↓/S on top, ↑/W underneath | Towards it | Point to the other side of the line | Left thumb, towards the line | Towards it (↑ ↓) |
+| Float in a bubble | Away from it: ↑/W on top, ↓/S underneath | Away from it | Wheel away from the line (up on top, down underneath); the bubble then follows the pointer | Left thumb, away from the line | Away from it (↑ ↓) |
+| Pull | X or Ctrl | X | Right click | Right thumb, swipe sideways | CH − (or green) |
+| Wipe | Z, Shift or Space | A | Left click | Right thumb, swipe up or down | CH + (or red) |
+| Mute | M | | Speaker icon | Speaker icon | |
+| Fullscreen | F (also in the installed app on a computer) | | Corners icon | Corners icon, under the audio icon (not in the installed app on a phone, which is fullscreen already) | |
+| Nostalgia (low-resolution look) | N | | Checkerboard icon | Checkerboard icon | |
+| Pause | P | Start | Middle click (or P) | | OK or Play, or Back |
+| Back to the start screen | Esc | Back | Esc | | Back, while paused |
 
 - **LG TV.** On webOS the remote's buttons are keys like any other, and can be bound under CONTROL (one the game has no name for shows as REMOTE and its number). CH + wipes, CH − pulls and OK pauses (in menus OK still picks, and on the game-over screen it carries on). CH +/−, red, green, OK and Play are bound on every device, after its own keys, so Enter also pauses on a computer, since a TV's browser may not say it is one. The game takes itself for a TV when the browser says so, or at the first button only a remote has (Back, a colour, a media button, or a key that comes with no name). The remote's buttons then come first, so the hints name them, unless the player has bound keys of their own. Back never leaves the page: in a game it pauses, and pressed again while paused it goes back to the start screen; OK carries on. Anywhere else Back does what Esc does. On a TV, CONTROL shows a drawing of the remote with what each button does, instead of the list of keys; ← → there switches to the joypad, whose buttons can be changed. A TV never counts as a touch screen, even if its browser takes the Magic Remote's pointer for a finger: no thumb controls, and hints name the remote's buttons. In the TV app there is no fullscreen icon: it is always fullscreen.
+- **Mouse.** On a computer the mouse is a control of its own: pick MOUSE under CONTROL (INPUT cycles KEYBOARD, MOUSE, JOYPAD with ← →; a TV has no MOUSE). The keyboard and the mouse never mix in a game: with MOUSE picked, the playing keys only work the menus (Esc, P, M, F and N still do their jobs), and with KEYBOARD picked, the mouse does nothing in a game. The joypad always works. Whatever is picked, the mouse clicks the top-right icons, the menus' lines and the DEV box and its editors, and the wheel moves through the menus a line at a time (one line per 0.15 s at most). With MOUSE picked:
+  - **Walking:** the pointer left of Wavell walks him left, right of him walks him right, turning round the moment it crosses him. Over him or close to it (within 8 u of his middle, at his smallest; more as he grows) he stops, and standing he only sets off again once it is half as far again (12 u), so he never flickers between standing and walking. It is measured from where the camera holds him, which the camera trails a little as he walks.
+  - **Side of the line:** the pointer above the line puts him on top, below it underneath. It is measured from the line at rest, 16 px past it either way, so the line's waves and the dent of his own weight never send him through it with the pointer just above or below the line. He goes through as soon as he is on the line and free. The pointer never floats him.
+  - **In the bubble:** the pointer steers it. Left or right of it moves it that way, as walking does; more than 8 px above or below it moves it up or down until it is within 3 px. Pointed at or past the line, the bubble comes down onto it and lands; with the pointer past the line (beyond the 16 px either side), he goes straight on through it once he is down. Pointed within 16 px of the line, he lands and stays on his side.
+  - **Wheel:** turned away from the line (up on top, down underneath) it floats him off it, once per turn of it (a gap of 0.3 s starts a new turn); turned towards the line on the line it does nothing. In the bubble, each event also holds up or down for 0.35 s, so turning it moves the bubble too.
+  - **Buttons:** the left one wipes, the right one pulls (no browser menu), the middle one pauses and carries on again.
+  - CONTROL lists these and can't change them (THE MOUSE BUTTONS CAN'T BE CHANGED). The hints name them: LEFT CLICK, RIGHT CLICK, WHEEL UP, POINT ACROSS THE LINE.
 - **Joypad stick and stuck keys.** The stick counts past half way. Each axis only counts once it has been seen near the middle (within 0.25), so a trigger or a joypad that comes back with its axes in another order can't hold a direction down. Held keys are let go when a game starts, when a joypad turns up or comes back, and when the page loses focus or goes to the background. On Android a joypad's first press can come in as a key whose release never arrives, which used to keep up held, so the bubble only rose.
 - **Android TV app.** It turns the joypad into keys: the d-pad and the left stick are the arrows, A wipes, X pulls, Start pauses and carries on, and B (or Back) goes back to the start screen from the pause; in a game it does nothing, and anywhere else it does what Esc does. It opens the game with `?pad`, so the hints and CONTROL name the joypad's buttons (A, X, START, B) and CONTROL can't change them; picking one says THE APP SETS THESE BUTTONS.
 - **Directions are relative to the line.** "Towards" goes through it and "away" floats off, on whichever side Wavell is.
-- **Menu.** ↑ and ↓ cycle the entries (START, CONTROL, CREDITS, FLATTEN). Enter, a wipe, a pull or joypad A picks the front one: Wavell pulls it in to open it. On a phone, swipe up or down and tap.
+- **Menu.** ↑ and ↓ (or the mouse wheel) cycle the entries (START, CONTROL, CREDITS, FLATTEN). Enter, a wipe, a pull or joypad A picks the front one: Wavell pulls it in to open it. On a phone, swipe up or down and tap.
 - **Top-right buttons without a pointer.** The speaker, nostalgia and fullscreen buttons can be reached from the start screen's menu and from the pause. → lights the speaker with a pulsing ring, ← goes to nostalgia and ← again leaves the buttons, ↓ from the speaker goes to fullscreen and ↑ back. Enter or joypad A presses the lit button; Esc, B or Back leaves the buttons first, rather than the pause. In the pause, Start (or P) still carries on from a lit button, and Enter presses the button rather than carrying on. A tap or click anywhere leaves the buttons. A browser may not go fullscreen from a joypad button, since it only allows it after a key, click or tap.
 - **FLATTEN** quits: the screen goes dark over 1.2 s and the game closes (the installed app's window, the LG TV app, and the Android TV app, which closes itself when the page asks, since its web view ignores the browser's close). A browser tab the page did not open itself may stay open: then it says so, and after 0.5 s any key or tap brings the menu back.
 - **First-time hints.** Each enemy and each mistake (such as a wrong attack) shows a hint the first time, for 3.5 s, worded for keys or touch depending on the input in use. Once the levels start over after the boss, no hints show again.
@@ -99,16 +106,17 @@ The rule to remember: **pull in what is close on your side, wipe what is on the 
 
 ## Enemies and hazards
 
-There are six threats. Each has one clear rule and one sound that matches its shape.
+There are six threats, and from level 6 a hazard, the Quake. Each has one clear rule and one sound that matches its shape.
 
 | Threat | Where it is | Answer | First appears | How often (level 1 → limit) |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- |
 | **Sinepede** | Crawls along the line as crests above and troughs below | The right attack for the segment facing you, one segment at a time | From level 2, 1.75 s into it | Every 4.25 s → 1.8 s (−0.18 s/level) |
 | **Worm** | Crawls underneath, sagging the line | Pull it, from either side | After 10 s of play | Every 6.6 s → 2.6 s (−0.2 s/level) |
 | **Bubble Burst** | Blisters out of either side, swells and bursts | Pop it early with the right attack, or keep clear | After 6 s of play | Every 5.15 s → 2.4 s (−0.18 s/level) |
 | **Disturchin** | Stays still, on both sides of the line | Pull it, or wait it out | After 14 s of play | Every 7 s → 3.5 s (−0.2 s/level) |
 | **Line reflux** | Runs parallel to the line on one side, half Wavell's height away | Be on the other side | After 5 s of play | 29% chance every 3 s, +2%/level |
 | **Whiplash** | Rolls in from behind | Float over it, or turn and answer it | From level 3, after 22 s of play | 35% chance every 4 s, +2.5%/level |
+| **Quake** | A fuzz closes in on him from both edges of the screen; where it meets, the whole line turns into a saw | Float high before the ends meet | From level 6, 20 s into the level, with the end of the line off the screen | Once a level on levels 6–7, twice on levels 8–9 |
 
 ### Sinepede
 
@@ -154,10 +162,19 @@ There are six threats. Each has one clear rule and one sound that matches its sh
 - Only an attack facing it works; attacking the other way does nothing.
 - A pull cancels it. A wipe throws it back off the left of the screen, carrying the end of the line back with it, all the way to the left of the screen even when that is more than the 240 u lead. The end then stays just off the left of the screen for 2 s, even if he walks back towards it, before it crumbles in again. The lead gauge fills up for that pause.
 
+### Quake
+
+- **When:** once a level on levels 6 and 7, twice on levels 8 and 9 (Quake knobs: once from level 6, twice from level 8), never on the boss's level or during his visit. The first comes 20 s into the level, the second at least 25 s after the first, both on a beat. The clock only runs while Wavell is alive and no quake is going. It waits for the end of the line to be off the left of the screen, for Wavell to be standing or walking on the line (not flying or flipping), and for no Rage knot, Rage or Orca. In later loops the harder level counts, so loop 2 has one from its level 4 and two from its level 6.
+- **Closing in:** a fuzz comes in along the line from both edges of the screen at once and closes in on Wavell, wherever he goes, in 2.2 s (with the beat on, whole beats): each front comes in from its edge at the pace that has both meet at him together. The fuzz trembles faster and harder as it comes, and turns from the line's yellow to orange as it nears him, with the line trembling under it and the screen shaking a little. Meanwhile the Silencer's wobble bass plays ("whoaa... whooa"), its swing speeding up from about once to 9 times a second and growing louder as the fronts close in.
+- **The saw:** when the two fronts meet at him, the wobble stops dead, the screen jolts, and the whole line turns into a saw: teeth out on both sides at once (10 u high, out in 0.12 s), running right on top and left underneath, like a band saw, and flashing red-orange and orange 10 times a second. The Silencer's saw buzz plays, a whine spinning up. It stays out for 1.8 s, then the teeth go back in over 0.25 s.
+- **Nothing kills it.** Caught on the line as it cuts, or landing on it while it is out, he takes **one hit**, and no knockback: he loses a size, or the game with none left. It never hits him a second time. A bubble that touches the teeth (comes within their height of the line) bursts, and that is the game.
+- **The way out is to float**, high enough, before the fronts meet. The bubble lasts about 3.85 s at his smallest and the saw about 2.2 s, so a float taken in the last 1.5 s before they meet carries him over; he lands once the teeth have gone back in. Floating as soon as the fuzz appears bursts the bubble before the saw has gone.
+- No other enemy comes while it runs. The end of the line keeps crumbling.
+
 ### Order on the line
 
 - **Up to level 3**, threats come one at a time, with 1 s of clear line between them.
-- **From level 4** they overlap, but at most 2 are out at once (2 at level 1, +0.1 per level rounded down, up to 4: 2 on every level of the first loop, 3 from the ninth level of the second), and two never come in less than 0.8 s apart. A Sinepede counts from when it is called. The Orca comes on its own clock, outside this count.
+- **From level 4** they overlap, but at most 2 are out at once (2 at level 1, +0.1 per level rounded down, up to 4: 2 on every level of the first loop), and two never come in less than 0.8 s apart. **After the boss**, from loop 2's level 1, up to 4 are out at once (the limit), with no one-at-a-time levels. A Sinepede counts from when it is called. The Orca comes on its own clock, outside this count.
 - Enemies on the line never overlap. Crawlers queue behind whatever is ahead; a Disturchin or Bubble Burst only appears where there is room. A thrown-back enemy stops at the next one or shoves it along. One on its way out (fading, sinking, melting, or a Disturchin pulling its spikes in) keeps its room until it has gone.
 - The Whiplash and Reflux are waves in the line, so they pass through the others. A bubble in the air is off the line.
 
@@ -187,7 +204,7 @@ Level 10 is the boss fight. On reaching it, every enemy on the line sinks and th
 - **Phases**: each hit makes him angrier.
 
 | Phase | Sizes left | Powers | Front wave after | Rest between powers |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- |
 | 1 | 3 | Front wave, cat, saw | every 2 other powers | 2.4 s |
 | 2 | 2 | (same) | every 3 other powers | 1.95 s |
 | 3 | 1 | + Toad; 30% chance of a power straight after another | every 4 other powers | 1.5 s |
@@ -198,22 +215,23 @@ Level 10 is the boss fight. On reaching it, every enemy on the line sinks and th
 
 ### His visits
 
-Before the fight he comes to check on Wavell twice a loop, in level 4 and level 7 (Boss knobs; 0 turns one off), once each.
+Before the fight he comes to check on Wavell once a loop, near the end of level 6 or level 7, picked at random each loop (Boss knobs: the first and last level it may be; 0 turns the visit off).
 
-- **When**: once at least halfway through the level by score, counted from the score the level began at (so a game started at level 4 with `?level=4`, or the difficulty editor's level picker, gets a visit too), and not with the next level already due, and only when the line is quiet: Wavell alive and on the line, no Whiplash, reflux or front wave about, no Rage or Orca going.
+- **When**: once at least 80% of the way through the level by score, counted from the score the level began at (so a game started at level 6 with `?level=6`, or the difficulty editor's level picker, gets a visit too), and not with the next level already due, and only when the line is quiet: Wavell alive and on the line, no Whiplash, reflux or front wave about, no Rage or Orca going.
 - **He comes in quietly**: first the music fades over 8 s as his creeps in, as before the fight (no quake), and nothing new comes meanwhile. Then he rises with no shake, a low tremble, and his own music plays, its first three layers, for as long as he is there. Nothing new comes (no enemies, no power-ups) and the level doesn't go up; what is already on the line stays. He rises out of the line ahead of Wavell in 1.5 s, at his smallest (one size), and no name or circles show at the top. The end of the line crumbles at the level's own speed.
-- **One power, once**, 0.4 s after he is up, on a beat, with the same telegraph as in the fight. On the first loop: the **cat** in level 4, a single shot (one of its three moves, at random), and the **saw** in level 7. On later loops: any power but the front wave, at random; the toad's bubbles then come for 1.5 s instead of 3.5 s. The front wave is kept for the fight. Dodging scores as in the fight (+6).
+- **One power, once**, 0.4 s after he is up, on a beat, with the same telegraph as in the fight. On the first loop: the **cat**, a single shot (one of its three moves, at random). On later loops: any power but the front wave, at random; the toad's bubbles then come for 1.5 s instead of 3.5 s. The front wave is kept for the fight. Dodging scores as in the fight (+6).
 - **He can't be hurt**, and walking into him hurts as in the fight.
-- **He goes**: back to his blob, a stare for 0.8 s, then he sinks into the line (1.4 s), with a low tremble and a small hump rolling away to the right. The level's music comes back, from its first bar.
-- A hint shows on the first visit: THE SILENCER IS CHECKING ON YOU: dodge what he throws. You can’t hurt him yet.
+- **He goes**: back to his blob, a stare for 0.8 s, then he sinks into the line (1.4 s), with a low tremble and a small hump rolling away to the right. All the while he keeps moving right, at least twice his walking speed (120 u/s) and faster if Wavell closes in (up to 255 u/s), so Wavell can't walk into him. The level's music comes back, from its first bar.
+- No hint or text shows for a visit.
 
 ### Beating him
 
 - He melts flat into the line (1.4 s), and one huge hump rolls away to the right, with 250 base points. No text shows.
 - After 3.5 s of quiet line, the levels start over at level 1 on the next loop, with a screen shake and no banner: THE LINE CONTINUES is written in the title's hand by the nearest of the two lines behind the game, going by from right to left at 40 u/s (its letters about 20 u high). The letters are that line itself, as faint as the rest of it. The score carries on, and so does the count of levels: loop 2's level 1 costs like a level 11 (see [Levels](#levels)).
+- **Every enemy comes from the start of loop 2.** Each kind's first-after time (Disturchin 14 s, Worm 10 s, Bubble Burst 6 s, Whiplash 22 s, reflux 5 s) no longer applies, and every kind is due at once, so they all come in the first bars, one after another on the cues; up to 4 threats are out at once (see [One at a time](#one-at-a-time)), and enemies come on two beats a bar from loop 2's level 1.
 - **Each loop counts 2 levels harder** for every ramp (crumble speed, spawn rates and so on): loop 2's level 1 plays like level 3. The tempo is the exception: it carries on from the boss (see [The beat](#the-beat)). The level gates (Whiplashes, threats overlapping, two enemies a bar, floating bubbles) use the same harder level.
 - The music keeps going with all its layers: from the second loop on, every level plays them all (seven for Epic). The chosen style comes back from its first bar as he is beaten.
-- **The time signature changes at random**: each new loop picks another one of the six (2/4, 3/4, 4/4, 5/4, 6/8, 7/8), different from the one playing, from the next bar. The audio menu can still change it. A new game starts in the one picked in the audio menu.
+- **The bar gets shorter each loop**, from the next bar, so the enemies' cues (once or twice a bar) come closer together. Bars by length in quarter notes: 5/4 (5), 4/4 (4), 7/8 (3.5), 3/4 (3), 2/4 and 6/8 (2). Each new loop goes to the next shorter one: from 4/4, loop 2 plays in 7/8, loop 3 in 3/4 and loop 4 on in 2/4. One already as short as they go (2/4 or 6/8) stays. The audio menu can still change it. A new game starts in the one picked in the audio menu.
 - The HUD shows the loop: LOOP 2 · LEVEL 1.
 
 ## Sparkles and power-ups
@@ -233,7 +251,7 @@ A small scribble of loops tangled into the line (24 u long, up to 15 u off it on
 
 - **When:** at most one a level, from level 4 on, 10 s into the level; never during the boss fight. A level passed in under 10 s has none. Never while the Killerwave is out, nor within 15 s of it going. It sits 100–160 u ahead of Wavell, never on a Disturchin (it waits for a clear spot), swells from a small tangle to full size in 0.3 s, and stays 12 s, blinking for the last 2 s. The end of the line eats it if it gets there first.
 - **Picking it:** walk into it from either side of the line, or touch it with the bubble. The bubble then heads straight back to the line (160 u/s) and lands whatever the keys say; he ties back in and takes the knot once he is standing. Nothing can hurt him on the way down, the bubble's time stands still, and the knot waits for him.
-- **Untying it:** sparks of every colour burst out of it, and his outline takes on its changing colours until the last wave is gone. For 0.55 s he tugs the loops apart, shaking, as they pull out into his hands. From then until the last wave is gone, Wavell holds still on a flat stretch of line, nothing can hurt him, and every sparkle on the screen flies to him (320 u/s, through the line too) and counts as caught, chain points and all. The end of the line stops while he unties it.
+- **Untying it:** sparks of every colour burst out of it, and his outline takes on its changing colours until the last wave is gone. For 0.55 s he tugs the loops apart, shaking, as they pull out into his hands. From then until the last wave is gone, Wavell holds still on a flat stretch of line, nothing can hurt him, and every sparkle on the screen spins in to him in small, fast loops (110 u/s straight in towards him, running round loops about 8 u across at 170 u/s, three and a half a second, some one way round and some the other; the loops shrink close in, so each lands; through the line too) and counts as caught, chain points and all. The end of the line stops while he unties it.
 - **Making the waves:** he shouts YEEEEH! and the screen shakes; no word comes up. His eyes go red and look up. He crouches and grabs the line with both hands, 13 u out on each side (0.2 s), and heaves it up over his head (to 0.45 s). The line in his hands follows them, down to rest 17 u further out, while the stretch under his feet stays flat. Then he beats it down and up, one stroke every 0.36 s. A huge wave (50 u tall) goes out each way at the end of each stroke: a crest with his arms up, a trough with them down, a crest again: three each way, at 130 u/s. Then he lowers the line back to rest over 0.6 s.
 - **Clearing:** the waves end every creature they pass, and once they reach the edge of the screen, everything beyond it on that side. That covers Sinepedes, Worms, Disturchins, Bubble Bursts (in the air too), Whiplashes, Line refluxes and spray. Each creature cleared scores 5 and leaves its 2 sparkles. A Sinepede still on its way in is called off.
 - **The line:** the waves going left carry the end of the line back off the screen, and it then stops for 2 s, as after a wiped Whiplash. The lead gauge fills.
@@ -275,7 +293,7 @@ Every score is multiplied by 1 + half Wavell's size: ×1 at no size, ×1.5, ×2,
 
 ### Levels
 
-- There are 10 levels. Each level costs 50 points more than the one before: level 2 starts at 50 points, level 3 at 150, level 4 at 300, level 5 at 500, level 6 at 750, level 7 at 1050, level 8 at 1400, level 9 at 1800 and level 10 at 2250. Later loops carry on the count, as if the levels went on past 10: loop 2's level 1 costs 550 points (like a level 11), its level 2 costs 600, and so on up to 950 for its level 9; loop 3's level 1 costs 1050.
+- There are 10 levels. Each level costs 50 points more than the one before, and past level 2 another 75 more again (Progress knobs), so from level 3 each costs 125 more than the last: level 2 starts at 50 points, level 3 at 150, level 4 at 375, level 5 at 725, level 6 at 1200, level 7 at 1800, level 8 at 2525, level 9 at 3375 and level 10 at 4350. Later loops carry on the count, as if the levels went on past 10: loop 2's level 1 costs 1225 points (like a level 11), its level 2 costs 1350, and so on up to 2225 for its level 9; loop 3's level 1 costs 2475.
 - A level-up shakes the screen and plays the level sound. There is no banner: the nearest of the two lines behind the game writes LEVEL 2, LEVEL 3 and so on (at level 10, the boss fight: THE SILENCER) in the title's hand, going by from right to left at 40 u/s, the same way as THE LINE CONTINUES after the boss. A new word replaces one still going by.
 - Level 10 is the last: the boss fight (see [The boss](#the-boss-the-silencer)). Beating him starts the levels over on the next loop, 2 levels harder.
 - The best score is saved in the browser.
@@ -297,7 +315,7 @@ Anything that gets harder is a ramp: a value at level 1, a change per level and 
 | Threats out at once (from level 4) | 2 | +0.1 | 4 |
 | Music layers (one instrument per level; all from loop 2 on; the Silencer's music: 3 on a visit, 4 in the fight +1 per hit) | 1 | +1 | 5 (7 for Epic) |
 
-Spawn intervals are in the [Enemies](#enemies-and-hazards) table. Other level gates: Sinepedes come from level 2, Whiplashes from level 3, threats overlap from level 4 (at most 2 at once on the first loop), enemies come on two beats per bar from level 7, and Bubble Bursts float off from level 6.
+Spawn intervals are in the [Enemies](#enemies-and-hazards) table. Other level gates: Sinepedes come from level 2, Whiplashes from level 3, threats overlap from level 4 (at most 2 at once on the first loop), enemies come on two beats per bar from level 7 (from level 1 after the boss), Bubble Bursts float off from level 6, and the Quake comes once a level from level 6 and twice from level 8.
 
 ## Music, beat and sound
 
@@ -307,7 +325,7 @@ The game has no recorded soundtrack. Web Audio synthesizes every note as the gam
 
 - The beat is on by default (first knob of the Beat group in the difficulty editor).
 - The whole world runs at BPM / 75, so everything stays the same length in beats. At 75 BPM the walk cycle is exactly half a beat.
-- The tempo starts at 70 BPM, rises 2 BPM per level up to 120 (so the first levels run a little slower than the base 75, and level 9 plays at 86), and only changes at the start of a bar. After the boss it does not start over: loop 2's level 1 plays at 90 BPM (one step past the boss's 88), and from there it rises 1 BPM per level, on through every loop (loop 2's level 9 at 98, loop 3's level 1 at 100), up to 120. After the boss, each loop switches to another time signature at random.
+- The tempo starts at 70 BPM, rises 2 BPM per level up to 120 (so the first levels run a little slower than the base 75, and level 9 plays at 86), and only changes at the start of a bar. After the boss it does not start over: loop 2's level 1 plays at 90 BPM (one step past the boss's 88), and from there it rises 1 BPM per level, on through every loop (loop 2's level 9 at 98, loop 3's level 1 at 100), up to 120. After the boss, each loop switches to the time signature with the next shorter bar.
 - The beat is counted in simulation steps (96 steps of 1/120 s per beat), never on a clock, so replays are exact.
 - The line lights up on each beat, brighter on the first beat of a bar, so the beat can be seen with the sound off.
 - **Enemies come in on the beat**: on the last beat of the bar, and from level 7 also on the beat half a bar before it. That is never more than two per bar. Kinds take turns: the one furthest past its due time goes next. A Sinepede is called 2 beats ahead of its cue beat, so its hum is heard first.
@@ -349,6 +367,7 @@ The game has no recorded soundtrack. Web Audio synthesizes every note as the gam
 - **Whiplash:** from the left (behind him), a recorded whiplash made for the remake (`whiplash.mp3`, 2.2 s, a quiet recording peaking at -10 dB): played lower and darker than recorded (at 0.8 speed, about 4 semitones down, and through a lowpass at 1.8 kHz), so it runs 2.7 s: a short wind-up, then the crack 0.49 s in, then its own tail. It starts 0.49 s before the wave sets off, so the crack lands as it does (with less warning than that, it starts part of the way in), and is cut off if the wave never comes. It plays at 3.8 (`WHIP_SAMPLE_VOLUME`), about as loud as the music, and like the other sounds goes through the style's lowpass and echo, so it takes on each style's colour. Until the recording has loaded, a synthesized one made after it stands in (a whoosh winding up, the crack heavy from 400 Hz to 2.5 kHz, a soft bright hiss after it, a 2.5 s hall). The wipe and the Whiplash share one hall rather than each making its own: a hall is the costliest sound there is, and one per swing piled up until the sound broke up on slow devices. Where the sound is light (below) the cheap room stands in for it. It no longer sounds like a Reflux.
 - **Worm:** from the moment it appears until it is gone, the nearest one drones: a low, buzzy A (55 Hz) through a vowel-like filter opening and shutting about twice a second, once per hump of its body ("wah, wah, wah"). It is heard from where the Worm is, and swells as it closes in on him. Each size it has grown (fed by the wrong attack) makes it a major third lower (an octave at 3 sizes) and louder (×1.4 at 1, ×2.2 at 3: about +7 dB).
 - **Bubble Burst:** three blubs as it starts to form on the line, each a sine sweeping quickly up.
+- **Quake:** the Silencer's own sounds. While the fuzz closes in, his wobble bass (`sawWobble`: two detuned saws and a square an octave under on A 110, driven into a resonant lowpass), its swing speeding up from 1.2 to 9 times a second and swelling; when it meets at Wavell, his saw's whine (`whirr`) for as long as the saw is out.
 - **Flipping:** as he goes to the other side of the line, a round "whooop", like a voice or a slide whistle: a soft tone (a triangle with a sine) gliding an octave and a fifth in 0.4 s, D 294 up to A 880 for flipping up and A 880 down to D 294 for flipping down (the style's nearest notes), quick at first and easing into the note. Its filter opens as it starts, with a breath of air (the "wh"), and a little vibrato comes in as it settles.
 - **Wipe attack:** the whip swung round: a soft whoosh rising in pitch (300 Hz to 1.5 kHz) and running across the stereo the way he faces, ending on a softer, lower version of the Whiplash's snap (around 1.8 kHz, with no air on top), both ringing on in a 2.5 s hall (`WIPE_WET` 0.6), which stays in the middle while the swing runs across, at the moment he lets go and the wave sets off. It goes past the style's lowpass. The pull keeps the original sample.
 - **Floating:** as his head fills up to float (0.45 s) a breathy, flute-like whistle rises an octave, from A 440 to A 880, over a rush of air, its vibrato deepening as it fills, ending in a soft tick as the bubble lets go. Landing (0.4 s) is the same backwards: the tick as he touches down, then the whistle and the air sink an octave and die away.

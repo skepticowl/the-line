@@ -39,6 +39,7 @@ export function drawGame(g: Game, dt: number) {
   for (const c of g.crumbles) c.draw(n, g.line);
   for (const s of g.sinepedes) s.drawFeatures(n, g.line, skirts.get(s));
   for (const u of g.urchins) u.drawFeatures(n, g.line);
+  g.quake?.draw(n, g.line, Math.max(g.endX, n.camX - 10), n.camX + n.viewW + 10);
   for (const w of g.worms) w.drawFeatures(n, g.line);
   for (const b of g.bubbles) b.drawFeatures(n, g.line);
   g.orca?.drawFeatures(n, g.line);

@@ -10,11 +10,12 @@ import { Worm } from '../src/game/actors/worm';
 import { KNOT_HALF, RageKnot, UNTIE, rageWaves } from '../src/game/actors/rage';
 import { DIVE_BODY, DIVE_FIN, Orca, STALK_LEAD } from '../src/game/actors/orca';
 import { whiplash, reflux } from '../src/game/game';
+import { Quake } from '../src/game/actors/quake';
 import { IDLE, headlessGame, seeded } from './helpers';
 import { sfx } from '../src/core/sfx';
 import { WHIP_CRACK_AT } from '../src/core/cues';
 
-vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum: vi.fn(), rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
+vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum: vi.fn(), rumble() { return () => {}; }, sawWobble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
 
 // These script each enemy to the second; test/beat.test.ts covers them on the beat.
 DIFF.beatOn = 0;
@@ -1612,7 +1613,7 @@ describe('the Rage knot', () => {
     expect(g.lead).toBeGreaterThan(0.9);
   });
 
-  it('draws every sparkle in to him, quickly, from both sides of the line', () => {
+  it('draws every sparkle in to him, spiralling, from both sides of the line', () => {
     const g = knotted();
     g.quiet = true;
     const W = g.wavell, n = g.neon;
@@ -1624,7 +1625,7 @@ describe('the Rage knot', () => {
       g.sparkles.push({ x, y: g.line.sample(x) + dy, vx: 0, vy: 0, life: 5, max: 5, gold: false, p: 0 });
     }
     const had = W.sparks + W.size * DIFF.sparksPerSize;
-    run(g, 1);
+    run(g, 2);
     expect(g.sparkles.length).toBe(0);
     expect(W.sparks + W.size * DIFF.sparksPerSize).toBe(had + spots.length);
   });
@@ -2214,5 +2215,121 @@ describe('sparkle and Disturchin sounds', () => {
     expect(crackle.mock.lastCall![0]).toBeCloseTo(u.warn, 1);
     u.hush!();
     expect(cut).toHaveBeenCalled();
+  });
+});
+
+describe('the Quake', () => {
+  /** At this level, `left` seconds before its first quake is due, with no knot or Orca to get in the way. */
+  const into = (g: ReturnType<typeof ready>, level: number, left: number) => {
+    g.level = level;
+    g.tick(IDLE);
+    Object.assign(g, { quakeClock: DIFF.quakeAfter - left, rageClock: -1e6, orcaClock: -1e6 });
+  };
+
+  it('comes once a level from quakeLevel, twice from quakeTwice, never before', () => {
+    const g = ready();
+    expect(g.quakesIn(DIFF.quakeLevel - 1)).toBe(0);
+    expect(g.quakesIn(DIFF.quakeLevel)).toBe(1);
+    expect(g.quakesIn(DIFF.quakeTwice - 1)).toBe(1);
+    expect(g.quakesIn(DIFF.quakeTwice)).toBe(2);
+  });
+
+  it('starts a while into the level', () => {
+    const g = ready();
+    g.quiet = false;
+    into(g, DIFF.quakeLevel, 0.3);
+    run(g, 0.2);
+    expect(g.quake).toBeNull();
+    run(g, 0.2);
+    expect(g.quake).not.toBeNull();
+  });
+
+  it('never comes before quakeLevel', () => {
+    const g = ready();
+    g.quiet = false;
+    into(g, DIFF.quakeLevel - 1, -5);
+    run(g, 0.5);
+    expect(g.quake).toBeNull();
+  });
+
+  it('waits while the end of the line is on the screen', () => {
+    const g = ready();
+    g.quiet = false;
+    into(g, DIFF.quakeLevel, 0.1);
+    g.endX = g.neon.camX + 20;
+    run(g, 0.3);
+    expect(g.quake).toBeNull();
+  });
+
+  it('closes in on him from both edges, wherever he goes, then turns the whole line into a saw at once, then settles', () => {
+    const q = new Quake(0, 200, 300, 2, 2);
+    q.update(1, 0);
+    expect(q.fronts).toEqual([-100, 150]);
+    q.update(0.5, 40);
+    expect(q.fronts).toEqual([40 - 50, 40 + 75]);
+    expect(q.harmful).toBe(false);
+    q.update(0.6, 40);
+    expect(q.state).toBe('saw');
+    q.update(0.1, 40);
+    expect(q.harmful).toBe(true);
+    q.update(1.7, 40);
+    expect(q.harmful).toBe(true);
+    q.update(0.6, 40);
+    expect(q.state).toBe('done');
+    expect(q.harmful).toBe(false);
+  });
+
+  it('cuts him on the line as the fronts meet: one hit, no knockback, never a second', () => {
+    const g = ready();
+    g.wavell.size = 2;
+    const x = g.wavell.x;
+    g.startQuake();
+    run(g, DIFF.quakeWarn - 0.05);
+    expect(g.wavell.size).toBe(2);
+    run(g, DIFF.quakeHold + 0.6);
+    expect(g.wavell.alive).toBe(true);
+    expect(g.wavell.size).toBe(1);
+    expect(g.wavell.x).toBeCloseTo(x, 0);
+  });
+
+  it('kills him with no size left', () => {
+    const g = ready();
+    g.startQuake();
+    run(g, DIFF.quakeWarn + 0.3);
+    expect(g.wavell.alive).toBe(false);
+  });
+
+  it('can be floated over, high enough, before the fronts meet; a bubble too low bursts on the teeth', () => {
+    const float = (at: number) => {
+      const g = ready();
+      g.startQuake();
+      run(g, at);
+      g.tick({ ...IDLE, upPressed: true });
+      // Down to land as soon as the saw has gone back in.
+      let cut = false;
+      for (let i = 0; i < 8 * STEPS_PER_SECOND && g.wavell.alive && (g.quake || g.wavell.flying); i++) {
+        cut ||= !!g.quake?.harmful;
+        const land = cut && !g.quake?.harmful;
+        g.tick({ ...IDLE, downPressed: land, down: land });
+      }
+      return g.wavell;
+    };
+    expect(float(DIFF.quakeWarn - 1).alive).toBe(true);
+    expect(float(DIFF.quakeWarn - 0.05).alive).toBe(true);
+    // Brought down onto the saw, the bubble bursts.
+    const g = ready();
+    g.startQuake();
+    run(g, DIFF.quakeWarn - 1);
+    g.tick({ ...IDLE, upPressed: true });
+    run(g, 1.2);
+    for (let i = 0; i < 1.5 * STEPS_PER_SECOND && g.wavell.alive; i++) g.tick({ ...IDLE, down: true });
+    expect(g.wavell.death).toBe('pop');
+    expect(g.quake?.harmful).toBe(true);
+  });
+
+  it('holds back every other spawn while it runs', () => {
+    const g = ready();
+    g.startQuake();
+    expect((g as unknown as { canSpawn(): boolean }).canSpawn()).toBe(false);
   });
 });

@@ -5,7 +5,7 @@
 // lowpass and an echo timed to the beat), and the music. Muting turns the master down.
 
 import { audioPrefs, saveAudioPrefs } from './audioPrefs';
-import { LAYERS, MAX_LAYERS, Music, noteRand, type Meter } from './music';
+import { GROWL, LAYERS, MAX_LAYERS, Music, noteRand, type Meter } from './music';
 import { STYLES, styleById, type Style } from './styles';
 import { WHIP_CRACK_AT, WHIP_RATE } from './cues';
 import { AudioStrain } from './strain';
@@ -666,6 +666,51 @@ class Sfx {
     gain.cancelScheduledValues(now);
     gain.setTargetAtTime(this.muted || !segments ? 0 : HUM_VOLUME * near * near, now, 0.04);
     if (segments) { freq.cancelScheduledValues(now); freq.setTargetAtTime(humPitch(segments), now, 0.03); }
+  }
+
+  /**
+   * The Quake closing in: the Silencer's dubstep wobble bass, "whoaa... whooa", two detuned
+   * saws and a square an octave under driven into a resonant lowpass. Its swing starts slow
+   * and speeds up, and it swells, as the two fronts close in on him. Returns how to cut it off.
+   */
+  sawWobble(seconds: number): () => void {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return () => {};
+    const at = this.now(ctx), end = at + seconds;
+    const pre = ctx.createGain(), drive = ctx.createWaveShaper(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    pre.gain.value = 2.5;
+    drive.curve = GROWL;
+    f.type = 'lowpass';
+    f.Q.value = 8;
+    f.frequency.value = 520;
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.type = 'triangle';
+    lfo.frequency.setValueAtTime(1.2, at);
+    lfo.frequency.exponentialRampToValueAtTime(9, end);
+    depth.gain.value = 440;
+    lfo.connect(depth).connect(f.frequency);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.1, at + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.22, end);
+    g.gain.setTargetAtTime(0, end, 0.03);
+    pre.connect(drive).connect(f).connect(g).connect(this.out!);
+    const oscs: OscillatorNode[] = [lfo];
+    // A, two octaves under the music's A.
+    for (const [wave, mult, cents] of [['sawtooth', 1, -12], ['sawtooth', 1, 12], ['square', 0.5, 0]] as [OscillatorType, number, number][]) {
+      const o = ctx.createOscillator();
+      o.type = wave;
+      o.frequency.value = 110 * mult;
+      o.detune.value = cents;
+      o.connect(pre);
+      oscs.push(o);
+    }
+    for (const o of oscs) { o.start(at); o.stop(end + 0.15); }
+    return () => {
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setTargetAtTime(0, now, 0.03);
+      for (const o of oscs) o.stop(now + 0.15);
+    };
   }
 
   /** A low tremble under the line's vibration, before a Disturchin comes up. Returns how to cut it off. */

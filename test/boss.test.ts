@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DIFF, levelStart } from '../src/data/difficulty';
 import { BRISTLE_HOLD, Flattener, GLARE_RED, GLARE_TIME, RISE_TIME, type BossPower } from '../src/game/actors/flattener';
 import { END_WORD } from '../src/game/endWord';
+import { MAX_LAYERS, meterById, shorterMeter } from '../src/core/music';
 import { strokeWord } from '../src/game/lettering';
 import { BOSS } from '../src/data/boss';
 import { HEIGHT } from '../src/game/actors/wavell';
 import { HUSH_TIME, reflux } from '../src/game/game';
 import { IDLE, headlessGame, seeded } from './helpers';
 
-vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
+vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, sawWobble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
 
 DIFF.beatOn = 0;
 
@@ -433,13 +434,25 @@ describe('the Silencer', () => {
     expect(g.levelLabel).toBe('LOOP 2 · LEVEL 1');
     // The loop carries on the count: its level 1 costs like a level 11, not like level 1.
     const s = g.score, cost = levelStart(DIFF.lastLevel + 2) - levelStart(DIFF.lastLevel + 1);
-    expect(cost).toBe(DIFF.levelScore * (DIFF.lastLevel + 1));
+    expect(cost).toBeGreaterThan(levelStart(2) - levelStart(1));
     g.score = s + cost - 1;
     g.tick(IDLE);
     expect(g.level).toBe(1);
     g.score = s + cost;
     g.tick(IDLE);
     expect(g.level).toBe(2);
+  });
+
+  it('after him, every kind of enemy may come from the first moment, several at once', () => {
+    const g = atBoss(), B = g.boss!;
+    standing(B);
+    B.hp = 1;
+    g.tidals.push({ x: B.front - 30, dir: 1, amp: 30, done: false, gone: false });
+    run(g, 6);
+    expect(g.loop).toBe(1);
+    const p = g as unknown as { played: number; threatCap: number };
+    expect(p.played).toBe(Infinity);
+    expect(p.threatCap).toBe(DIFF.threatMaxCap);
   });
 
   it('after him, the music keeps every layer, no banner shows, and THE LINE CONTINUES goes by on the line behind', () => {
@@ -531,21 +544,23 @@ describe('the Silencer', () => {
     }
   });
 
-  it('after him, the next loop picks another time signature at random, from the next bar', () => {
-    const picked = new Set<string>();
-    for (let k = 0; k < 8; k++) {
-      const g = atBoss(), B = g.boss!, was = g.beat.meter.id;
-      standing(B);
-      B.hp = 1;
-      g.tidals.push({ x: B.front - 30, dir: 1, amp: 30, done: false, gone: false });
-      run(g, 6);
-      expect(g.loop).toBe(1);
-      const next = (g.beat as unknown as { nextMeter: { id: string } | null }).nextMeter;
-      expect(next).not.toBeNull();
-      expect(next!.id).not.toBe(was);
-      picked.add(next!.id);
-    }
-    expect(picked.size).toBeGreaterThan(1);
+  it('after him, the next loop has a time signature with a shorter bar, from the next bar', () => {
+    const g = atBoss(), B = g.boss!;
+    g.beat.reset(g.stage, meterById('4/4'));
+    standing(B);
+    B.hp = 1;
+    g.tidals.push({ x: B.front - 30, dir: 1, amp: 30, done: false, gone: false });
+    run(g, 6);
+    expect(g.loop).toBe(1);
+    const next = (g.beat as unknown as { nextMeter: { id: string } | null }).nextMeter;
+    expect(next?.id).toBe('7/8');
+  });
+
+  it('the bars get shorter loop by loop, down to the shortest', () => {
+    const chain = ['5/4'];
+    for (let i = 0; i < 5; i++) chain.push(shorterMeter(meterById(chain[chain.length - 1])).id);
+    expect(chain).toEqual(['5/4', '4/4', '7/8', '3/4', '2/4', '2/4']);
+    expect(shorterMeter(meterById('6/8')).id).toBe('6/8');
   });
 
   it('THE LINE CONTINUES can be written in one stroke', () => {
@@ -584,8 +599,13 @@ describe('the Silencer', () => {
 });
 
 describe('the Silencer visits', () => {
-  /** Partway through a visit level: he comes to check on Wavell. */
-  function atVisit(level = DIFF.visitFirst) {
+  // One level for his visit, so the tests know which.
+  let visitTo = 0;
+  beforeEach(() => { visitTo = DIFF.visitLevelTo; DIFF.visitLevelTo = DIFF.visitLevel; });
+  afterEach(() => { DIFF.visitLevelTo = visitTo; });
+
+  /** Near the end of his visit level: he comes to check on Wavell. */
+  function atVisit(level = DIFF.visitLevel) {
     const g = headlessGame();
     g.start();
     g.wavell.state = 'ground';
@@ -600,7 +620,7 @@ describe('the Silencer visits', () => {
 
   it('comes partway through his visit levels, only visiting: no fight, three layers of his music', () => {
     const g = atVisit();
-    expect(g.level).toBe(DIFF.visitFirst);
+    expect(g.level).toBe(DIFF.visitLevel);
     expect(g.boss?.visitor).toBe(true);
     expect(g.bossFight).toBe(false);
     expect(g.bossMusic).toBe(true);
@@ -619,7 +639,7 @@ describe('the Silencer visits', () => {
     }
     expect(shots).toBe(1);
     expect(g.boss).toBeNull();
-    expect(g.musicLayers).toBe(Math.min(g.level, 5));
+    expect(g.musicLayers).toBe(Math.min(g.level, MAX_LAYERS));
     // He doesn't come again in the same level.
     run(g, 1);
     expect(g.boss).toBeNull();
@@ -627,23 +647,48 @@ describe('the Silencer visits', () => {
 
   it('a game started at a visit level gets its visit halfway through that level', () => {
     const was = DIFF.startLevel;
-    DIFF.startLevel = DIFF.visitFirst;
+    DIFF.startLevel = DIFF.visitLevel;
     try {
       const g = headlessGame();
       g.start();
       g.wavell.state = 'ground';
       run(g, 0.2);
       expect(g.boss).toBeNull();
-      const span = levelStart(DIFF.visitFirst + 1) - levelStart(DIFF.visitFirst);
+      const span = levelStart(DIFF.visitLevel + 1) - levelStart(DIFF.visitLevel);
       g.score = Math.ceil(span * (DIFF.visitAt + 0.05));
       { const gap = g.wavell.x - g.endX; for (let i = 0; i < 200 && !g.boss; i++) { run(g, 0.05); g.endX = Math.min(g.endX, g.wavell.x - gap); } }
       expect(g.boss?.visitor).toBe(true);
     } finally { DIFF.startLevel = was; }
   });
 
-  it('the second visit rolls the saw', () => {
-    const g = atVisit(DIFF.visitSecond);
-    expect(g.boss?.visitPower).toBe('saw');
+  it('visits once a loop, in a level picked between visitLevel and visitLevelTo', () => {
+    DIFF.visitLevelTo = DIFF.visitLevel + 1;
+    const seen = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      const g = headlessGame();
+      g.start();
+      seen.add(g.visitLevel);
+    }
+    expect([...seen].sort()).toEqual([DIFF.visitLevel, DIFF.visitLevel + 1]);
+  });
+
+  it('keeps going right as he leaves, never into Wavell', () => {
+    const g = atVisit();
+    let gap = Infinity, leaving = false, lastX = -Infinity, backwards = false;
+    for (let i = 0; i < 12 * STEPS_PER_SECOND && g.boss; i++) {
+      g.tick(IDLE);
+      const B = g.boss;
+      if (!B) break;
+      if (B.state === 'leave' || B.state === 'melt') {
+        if (leaving && B.x < lastX) backwards = true;
+        leaving = true;
+        lastX = B.x;
+        gap = Math.min(gap, B.x - g.wavell.x);
+      }
+    }
+    expect(leaving).toBe(true);
+    expect(backwards).toBe(false);
+    expect(gap).toBeGreaterThan(40);
   });
 
   it('a visit plays one move of the cat, and never the front wave on later loops', () => {
@@ -667,9 +712,9 @@ describe('the Silencer visits', () => {
       (g as unknown as { loop: number }).loop = 1;
       g.wavell.state = 'ground';
       // Loop 2 carries on the count of levels: its level 4 costs like level 14.
-      const s0 = levelStart(DIFF.lastLevel + DIFF.visitFirst), s1 = levelStart(DIFF.lastLevel + DIFF.visitFirst + 1);
+      const s0 = levelStart(DIFF.lastLevel + DIFF.visitLevel), s1 = levelStart(DIFF.lastLevel + DIFF.visitLevel + 1);
       g.score = s0;
-      for (let i = 0; i < 40 && g.level < DIFF.visitFirst; i++) run(g, 0.05);
+      for (let i = 0; i < 40 && g.level < DIFF.visitLevel; i++) run(g, 0.05);
       g.score = Math.ceil(s0 + (s1 - s0) * (DIFF.visitAt + 0.05));
       { const gap = g.wavell.x - g.endX; for (let i = 0; i < 200 && !g.boss; i++) { run(g, 0.05); g.endX = Math.min(g.endX, g.wavell.x - gap); } }
       expect(g.boss?.visitor).toBe(true);

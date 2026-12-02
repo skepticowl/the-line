@@ -19,7 +19,7 @@ import { hasGlyph } from '../src/core/pixelfont';
 import { IDLE, headlessGame, seeded } from './helpers';
 
 // No audio in tests. start() would otherwise open an AudioContext.
-vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, pause() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
+vi.mock('../src/core/sfx', () => ({ sfx: { inflate() {}, deflate() {}, lash() {}, flip() {}, wipe() {}, blub() {}, crawl() {}, static() { return () => {}; }, twinkle() {}, caught() {}, pause() {}, unlock() {}, play() {}, toggleMute() {}, restartMusic() {}, setNostalgia() {}, preview() {}, endPreview() {}, ready: true, cycleStyle() {}, beat() {}, call() {}, cancelled() {}, fed() {}, grew() {}, shrank() {}, hum() {}, rumble() { return () => {}; }, sawWobble() { return () => {}; }, tideRise() { return () => {}; }, tideCrash() {}, crunch() {}, slam() {}, sentBack() {}, bossHit() {}, meow() {}, whirr() {}, croak() {}, quake() { return () => {}; }, glare() {}, orcaCall() {}, has() { return false; }, muted: true } }));
 
 const SECONDS = 120;
 const STEPS_PER_SECOND = 120;
@@ -905,8 +905,47 @@ describe('progress', () => {
     expect(g.score).toBe(10 + 10 * (1 + 2 * DIFF.sizePoints));
   });
 
-  it('makes each level cost levelScore more than the last', () => {
-    expect([2, 3, 4, 5].map(levelStart)).toEqual([1, 3, 6, 10].map((k) => k * DIFF.levelScore));
+  it('with the mouse, the pointer across the line sends him through, and only the wheel away from the line floats him', () => {
+    const g = headlessGame();
+    g.start();
+    g.wavell.state = 'ground';
+    const inp = g.input as unknown as { pointerSide: number; wheelPressed: number };
+    const mouse = (side: number, wheel: number) => {
+      inp.pointerSide = side; inp.wheelPressed = wheel;
+      return (g as unknown as { mouseControls(c: typeof IDLE): typeof IDLE }).mouseControls(IDLE);
+    };
+    expect(mouse(1, 0).downPressed || mouse(1, 0).upPressed).toBe(false);
+    expect(mouse(-1, 0).downPressed).toBe(true);
+    expect(mouse(1, 1).downPressed).toBe(false);
+    expect(mouse(1, -1).upPressed).toBe(true);
+    g.wavell.side = -1;
+    expect(mouse(1, 0).upPressed).toBe(true);
+    expect(mouse(-1, 1).downPressed).toBe(true);
+    expect(mouse(-1, -1).upPressed).toBe(false);
+  });
+
+  it('with the mouse, landing from the bubble with the pointer past the line sends him straight through it', () => {
+    const g = headlessGame();
+    g.start();
+    const W = g.wavell, inp = g.input as unknown as { pointerSide: number; wheelPressed: number };
+    const mouse = (side: number) => {
+      inp.pointerSide = side; inp.wheelPressed = 0;
+      return (g as unknown as { mouseControls(c: typeof IDLE): typeof IDLE }).mouseControls(IDLE);
+    };
+    W.state = 'fly';
+    expect(mouse(-1).downPressed).toBe(false);
+    W.state = 'ground';
+    expect(mouse(-1).downPressed).toBe(true);
+  });
+
+  it('makes each level cost levelScore more than the last, and levelScoreUp more again past levelScoreFrom', () => {
+    const was = { levelScore: DIFF.levelScore, levelScoreFrom: DIFF.levelScoreFrom, levelScoreUp: DIFF.levelScoreUp };
+    try {
+      Object.assign(DIFF, { levelScore: 50, levelScoreFrom: 3, levelScoreUp: 50 });
+      expect([2, 3, 4, 5, 6, 10].map(levelStart)).toEqual([50, 150, 300, 550, 900, 3300]);
+      DIFF.levelScoreUp = 0;
+      expect([2, 3, 4, 5].map(levelStart)).toEqual([1, 3, 6, 10].map((k) => k * 50));
+    } finally { Object.assign(DIFF, was); }
   });
 
   it('goes up a level at each level start, and stops at the last level', () => {
