@@ -8,6 +8,12 @@
 // Presses are latched so a gesture shorter than one frame is never lost.
 // A joypad does the same as the keys, and which keys and buttons do what is in `binds`.
 // An LG TV's remote counts as keys too (see controls.ts), and its Back button never leaves the page.
+// On a computer the mouse is a control of its own, picked under CONTROL instead of the
+// keyboard (the two never mix in a game): the pointer left or right of Wavell walks him
+// that way, the pointer above or below the line puts him on that side of it, the wheel
+// floats him off the line and steers his bubble, the left button wipes, the right button
+// pulls and the middle one pauses. Whatever is picked, the mouse still clicks the
+// on-screen buttons, the menus and the DEV box, and its wheel scrolls the menus.
 
 import { ACTIONS, defaultBindings, fromRemote, keyCode, markTV, onTV, type Action, type Bindings } from './controls';
 
@@ -55,6 +61,21 @@ const STICK_FOLLOW_Y = 2.5;
 const STICK_RELEASE = 0.6;
 /** How far a swipe must travel, as a multiple of the threshold: attacks should feel instant. */
 const SWIPE_TRAVEL = 0.8;
+/**
+ * How far past the line at rest the pointer must be (CSS px) to put him on that side of it.
+ * Wide enough that a pointer just above the line he dents with his weight stays above it.
+ */
+const MOUSE_SIDE = 16;
+/** Standing, he only walks once the pointer is this much further out than where he stops (a share of that distance), so he never flickers between the two. */
+const MOUSE_WALK_MARGIN = 0.5;
+/** In the bubble, how far above or below it the pointer must be to move it (CSS px), and how close it comes before it stops. */
+const BUBBLE_GO = 8, BUBBLE_STOP = 3;
+/** A gap in the wheel's events this long (ms) starts a new turn of it: only the first event of a turn floats him off the line. */
+const WHEEL_GAP = 300;
+/** Each event of the wheel holds up or down this long (ms), so a turn of it steers the bubble. */
+const WHEEL_HOLD = 350;
+/** In menus, one line per this long (ms) at most, however many events one turn of the wheel sends. */
+const WHEEL_MENU = 150;
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
@@ -92,6 +113,16 @@ export class Input implements Controls {
   pullFlash = 0;
   /** -1 or 1 for a moment after the stick goes up or down. */
   stickFlash = 0;
+  /** This frame: the first event of a turn of the wheel, up (-1) or down (1), or 0. */
+  wheelPressed = 0;
+  /** Which side of the line the pointer is on: 1 above, -1 below, 0 on it or off the page (mouse control only). */
+  pointerSide = 0;
+  /**
+   * Where Wavell stands on the canvas (CSS pixels): his x, the line's height at rest, how
+   * close the pointer stops him, and his bubble's height (NaN when not in it). Null when
+   * there is no game to play: clicks and the wheel are for menus then.
+   */
+  anchor: (() => [number, number, number, number] | null) | null = null;
 
   private keys: Held = { left: false, right: false, up: false, down: false, drag: false, pull: false };
   private keyMap = new Map<string, Action>();
@@ -103,6 +134,10 @@ export class Input implements Controls {
   private swipeAt = 0;
   private downs = new Map<number, [number, number]>();
   private stickHeld = { left: false, right: false, up: false, down: false };
+  private mouseHeld = { left: false, right: false, up: false, down: false };
+  private wheelAt = -Infinity;
+  private wheelDir = 0;
+  private wheelLatch = 0;
   private padHeld = { left: false, right: false, up: false, down: false };
   private padPrev: boolean[] = [];
   /** Which of the joypad's axes have been seen at rest, and which joypad that was. */
@@ -154,10 +189,34 @@ export class Input implements Controls {
       if (!k) return;
       e.preventDefault();
       if (k === 'pause') { l.pause = true; return; }
+      // Playing with the mouse, the keys don't play: they only work the menus.
+      if (this.mouseOn) return;
       this.keys[k] = true;
       if (k === 'up' || k === 'down' || k === 'drag' || k === 'pull') l[k] = true;
     });
     window.addEventListener('mousemove', (e) => { [this.mouseX, this.mouseY] = this.pos(e); });
+    // Off the page, the pointer stops steering.
+    if (typeof document !== 'undefined') document.documentElement?.addEventListener?.('mouseleave', () => { this.mouseX = this.mouseY = -1; });
+    // The right button pulls: no menu.
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!e.deltaY) return;
+      const now = performance.now(), dir = Math.sign(e.deltaY);
+      if (!this.anchor?.()) {
+        // In menus: a line up or down.
+        if (now - this.wheelAt < WHEEL_MENU) return;
+        this.wheelAt = now;
+        if (dir < 0) this.latch.menuUp = true;
+        else this.latch.menuDown = true;
+        return;
+      }
+      if (!this.mouseOn) return;
+      // A new turn of the wheel (or the other way) floats him off; every event keeps steering.
+      if (now - this.wheelAt > WHEEL_GAP || dir !== this.wheelDir) { this.wheelLatch = dir; this.stickFlash = dir; }
+      this.wheelAt = now;
+      this.wheelDir = dir;
+    }, { passive: false });
     window.addEventListener('keyup', (e) => { const k = this.keyMap.get(keyCode(e)); if (k && k !== 'pause') this.keys[k] = false; });
     if (this.tv) this.trapBack();
     window.addEventListener('blur', () => this.letGo());
@@ -173,6 +232,16 @@ export class Input implements Controls {
       if (run) { this.ui = { id: e.pointerId, run }; return; }
       this.latch.any = true;
       this.downs.set(e.pointerId, [x, y]);
+      if (e.pointerType === 'mouse') {
+        // In a game played with the mouse, the left button wipes, the right one pulls and the
+        // middle one pauses, and carries on from the pause (there is no game to steer then, so
+        // it doesn't wait for one). Otherwise, and in menus, a click is a tap.
+        if (e.button === 1 && this.mouseOn) { this.latch.pause = true; return; }
+        if (!this.anchor?.() || !this.mouseOn) return;
+        if (e.button === 0) { this.latch.drag = true; this.dragFlash = 1; }
+        else if (e.button === 2) { this.latch.pull = true; this.pullFlash = 1; }
+        return;
+      }
       if (x < el.getBoundingClientRect().width * STICK_ZONE && !this.stick) {
         this.stick = { id: e.pointerId, ox: x, oy: y, x, y };
       } else {
@@ -362,14 +431,54 @@ export class Input implements Controls {
     Object.assign(h, held);
   }
 
+  /** The mouse plays, instead of the keyboard (never on a TV, whose remote is its keyboard). */
+  get mouseOn() { return this.binds.device === 'mouse' && !this.tv; }
+
+  /**
+   * The mouse: left or right of Wavell walks him that way, turning round the moment the
+   * pointer crosses him. Over him or close to it he stops, and only walks again once the
+   * pointer is a little further out, so he never flickers between the two. Which side of
+   * the line the pointer is on is the side he goes to. In the bubble, the pointer above or
+   * below it moves it up or down, so the bubble follows it, down onto the line to land.
+   * The wheel holds up or down for a moment after each event.
+   */
+  private readMouse() {
+    const h = this.mouseHeld, a = this.mouseOn ? this.anchor?.() : null;
+    const wheel = !!a && performance.now() - this.wheelAt < WHEEL_HOLD;
+    if (!a || this.mouseX < 0) {
+      h.left = h.right = false;
+      h.up = wheel && this.wheelDir < 0;
+      h.down = wheel && this.wheelDir > 0;
+      this.pointerSide = 0;
+      return;
+    }
+    const [x, line, stop, bubble] = a, dx = this.mouseX - x;
+    const walking = h.left || h.right, far = Math.abs(dx) > (walking ? stop : stop * (1 + MOUSE_WALK_MARGIN));
+    h.left = far && dx < 0;
+    h.right = far && dx > 0;
+    const dy = this.mouseY - line;
+    this.pointerSide = dy < -MOUSE_SIDE ? 1 : dy > MOUSE_SIDE ? -1 : 0;
+    let up = false, down = false;
+    if (!Number.isNaN(bubble)) {
+      const by = this.mouseY - bubble;
+      up = h.up ? by < -BUBBLE_STOP : by < -BUBBLE_GO;
+      down = h.down ? by > BUBBLE_STOP : by > BUBBLE_GO;
+    }
+    h.up = up || (wheel && this.wheelDir < 0);
+    h.down = down || (wheel && this.wheelDir > 0);
+  }
+
   /** Call once per frame before reading the controls. */
   poll() {
     this.pollPad();
-    const k = this.keys, s = this.stickHeld, p = this.padHeld, l = this.latch;
-    this.left = k.left || s.left || p.left;
-    this.right = k.right || s.right || p.right;
-    this.up = k.up || s.up || p.up;
-    this.down = k.down || s.down || p.down;
+    this.readMouse();
+    const k = this.keys, s = this.stickHeld, p = this.padHeld, m = this.mouseHeld, l = this.latch;
+    this.left = k.left || s.left || p.left || m.left;
+    this.right = k.right || s.right || p.right || m.right;
+    this.up = k.up || s.up || p.up || m.up;
+    this.down = k.down || s.down || p.down || m.down;
+    this.wheelPressed = this.wheelLatch;
+    this.wheelLatch = 0;
     this.upPressed = l.up;
     this.downPressed = l.down;
     this.dragPressed = l.drag;

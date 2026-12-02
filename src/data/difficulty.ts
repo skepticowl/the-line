@@ -96,6 +96,13 @@ export const DIFF_KNOBS = {
   refluxFrom: knob('Reflux', 'First after (s of play)', 5, 0, 120, 1),
   refluxSpeed: knob('Reflux', 'Speed (u/s)', 175, 40, 500, 5),
 
+  quakeLevel: knob('Quake', 'Once a level, from level', 6, 1, 30, 1),
+  quakeTwice: knob('Quake', 'Twice a level, from level', 8, 1, 30, 1),
+  quakeAfter: knob('Quake', 'The first comes this far into the level (s)', 20, 0, 120, 1),
+  quakeGap: knob('Quake', 'The second at least this long after the first (s)', 25, 0, 120, 1),
+  quakeWarn: knob('Quake', 'The fuzz takes this long to close in on him from the edges (s)', 2.2, 0.2, 5, 0.05),
+  quakeHold: knob('Quake', 'The saw stays out for (s)', 1.8, 0.3, 8, 0.1),
+
   knock: knob('Fighting', 'Wrong attack, or a Sinepede touching him: its knockback', 650, 0, 2000, 10),
   bounce: knob('Fighting', 'A Sinepede touching him: his knockback', 300, 0, 1000, 10),
   maxSize: knob('Fighting', 'Most sizes a creature can grow', 3, 0, 8, 1),
@@ -149,13 +156,15 @@ export const DIFF_KNOBS = {
   bossHitPoints: knob('Boss', 'Points for each hit', 50, 0, 1000, 5),
   bossWinPoints: knob('Boss', 'Points for flattening him', 250, 0, 5000, 10),
   loopBoost: knob('Boss', 'After the boss: levels harder per loop', 2, 0, 9, 1),
-  visitFirst: knob('Boss', 'He visits first in level (0: never)', 4, 0, 30, 1),
-  visitSecond: knob('Boss', '… and again in level (0: never)', 7, 0, 30, 1),
-  visitAt: knob('Boss', 'Visits come this far through the level (by score)', 0.5, 0, 0.95, 0.05),
+  visitLevel: knob('Boss', 'He visits once a loop, in level (0: never)', 6, 0, 30, 1),
+  visitLevelTo: knob('Boss', '… or, picked at random, any level up to', 7, 0, 30, 1),
+  visitAt: knob('Boss', 'The visit comes this far through the level (by score)', 0.8, 0, 0.95, 0.05),
   visitBubbles: knob('Boss', 'On a visit, the toad’s bubbles come for (s)', 1.5, 0.3, 6, 0.1),
 
   lives: knob('Progress', 'Lives at the start', 1, 1, 20, 1),
   levelScore: knob('Progress', 'Points for level 2; each level after costs this much more', 50, 10, 1000, 5),
+  levelScoreFrom: knob('Progress', 'Past this level, levels get steeper', 2, 0, 30, 1),
+  levelScoreUp: knob('Progress', '… each costing this much more again on top', 75, 0, 1000, 5),
   lastLevel: knob('Progress', 'Last level (the boss fight)', 10, 1, 30, 1),
   lifeEvery: knob('Progress', 'Extra life every N levels (0: never)', 0, 0, 20, 1),
   startLevel: knob('Progress', 'Start at level', 1, 1, 30, 1),
@@ -203,10 +212,12 @@ export function tempo(stage: number) {
 if (import.meta.hot) import.meta.hot.accept('./difficulty.json', (m) => { if (m) Object.assign(DIFF, savedValues(m.default)); });
 
 /**
- * The score a level starts at. Each level costs levelScore more than the one before:
- * at 50, level 2 starts at 50, level 3 at 150, level 4 at 300, level 10 at 2250.
+ * The score a level starts at. Each level costs levelScore more than the one before, and
+ * past levelScoreFrom levelScoreUp more again: at 50, 2 and 75, level 2 starts at 50,
+ * level 3 at 150, level 4 at 375, level 5 at 725 and level 10 at 4350.
  * Later loops go on counting (pass the stage): loop 2's level 1 costs like a level 11.
  */
 export function levelStart(level: number) {
-  return DIFF.levelScore * (level - 1) * level / 2;
+  const steep = Math.max(0, level - 1 - DIFF.levelScoreFrom);
+  return DIFF.levelScore * (level - 1) * level / 2 + DIFF.levelScoreUp * steep * (steep + 1) / 2;
 }

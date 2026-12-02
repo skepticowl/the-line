@@ -266,6 +266,180 @@ describe('in menus', () => {
   });
 });
 
+describe('the mouse', () => {
+  /** A mouse on the 800x400 screen, with Wavell at 400 on a line at 200, 6 px either side of his middle, while a game is on. */
+  function mouseScreen({ playing = true, device = 'mouse' as 'mouse' | 'keyboard', bubble = NaN } = {}) {
+    const el = Object.assign(new EventTarget(), {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
+      setPointerCapture() {},
+    }) as unknown as HTMLElement;
+    const input = new Input(el);
+    input.binds.device = device;
+    input.anchor = () => (playing ? [400, 200, 6, bubble] : null);
+    const click = (button: number, x = 400, y = 200) => {
+      el.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerId: 1, pointerType: 'mouse', button, clientX: x, clientY: y }));
+      el.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1, pointerType: 'mouse', button, clientX: x, clientY: y }));
+    };
+    const point = (x: number, y: number) => window.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: x, clientY: y }));
+    const wheel = (deltaY: number) => el.dispatchEvent(Object.assign(new Event('wheel'), { deltaY }));
+    const key = (code: string) => {
+      window.dispatchEvent(Object.assign(new Event('keydown'), { code }));
+      input.poll();
+    };
+    return { input, click, point, wheel, key };
+  }
+
+  let now = 1000;
+  beforeEach(() => { now = 1000; vi.spyOn(performance, 'now').mockImplementation(() => now); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('in menus a click is a tap, not an attack, and the wheel moves a line at a time', () => {
+    const { input, click, wheel } = mouseScreen({ playing: false });
+    click(0, 100, 100);
+    input.poll();
+    expect(input.tap).toEqual([100, 100]);
+    expect(input.dragPressed || input.pullPressed).toBe(false);
+    wheel(-100); wheel(-100);
+    input.poll();
+    expect(input.menuUp).toBe(true);
+    now += 200;
+    wheel(100);
+    input.poll();
+    expect(input.menuDown).toBe(true);
+  });
+
+  it('picked, in a game the left button wipes, the right one pulls and the middle one pauses', () => {
+    const { input, click } = mouseScreen();
+    click(0);
+    input.poll();
+    expect(input.dragPressed).toBe(true);
+    click(2);
+    input.poll();
+    expect(input.pullPressed).toBe(true);
+    expect(input.dragPressed).toBe(false);
+    click(1);
+    input.poll();
+    expect(input.pausePressed).toBe(true);
+  });
+
+  it('the middle button carries on from the pause, when there is no game to steer', () => {
+    const { input, click } = mouseScreen({ playing: false });
+    click(1);
+    input.poll();
+    expect(input.pausePressed).toBe(true);
+    const k = mouseScreen({ playing: false, device: 'keyboard' });
+    k.click(1);
+    k.input.poll();
+    expect(k.input.pausePressed).toBe(false);
+  });
+
+  it('turns him round the moment the pointer crosses him, and stops over him without flickering', () => {
+    const { input, point } = mouseScreen();
+    // Standing: 6 px from his middle stops him, so he only sets off past 9.
+    point(408, 150);
+    input.poll();
+    expect(input.left || input.right).toBe(false);
+    point(410, 150);
+    input.poll();
+    expect([input.left, input.right]).toEqual([false, true]);
+    // Walking, he keeps on until the pointer is within 6 px.
+    point(408, 150);
+    input.poll();
+    expect(input.right).toBe(true);
+    // Across him in one move: straight the other way.
+    point(392, 250);
+    input.poll();
+    expect([input.left, input.right]).toEqual([true, false]);
+    point(403, 150);
+    input.poll();
+    expect(input.left || input.right).toBe(false);
+    point(398, 150);
+    input.poll();
+    expect(input.left || input.right).toBe(false);
+  });
+
+  it('in the bubble, the pointer above or below it moves it, and it stops near the pointer', () => {
+    const { input, point } = mouseScreen({ bubble: 150 });
+    point(400, 100);
+    input.poll();
+    expect(input.up).toBe(true);
+    point(400, 146);
+    input.poll();
+    expect(input.up).toBe(true);
+    point(400, 149);
+    input.poll();
+    expect(input.up || input.down).toBe(false);
+    point(400, 155);
+    input.poll();
+    expect(input.down).toBe(false);
+    point(400, 220);
+    input.poll();
+    expect(input.down).toBe(true);
+  });
+
+  it('the pointer says which side of the line he is on, never floating him', () => {
+    const { input, point } = mouseScreen();
+    point(400, 20);
+    input.poll();
+    expect(input.pointerSide).toBe(1);
+    expect(input.up || input.upPressed).toBe(false);
+    point(600, 380);
+    input.poll();
+    expect(input.pointerSide).toBe(-1);
+    expect(input.down || input.downPressed).toBe(false);
+    point(400, 202);
+    input.poll();
+    expect(input.pointerSide).toBe(0);
+    // A little either side of the line is still on it: his own dent can't send him through.
+    point(400, 212);
+    input.poll();
+    expect(input.pointerSide).toBe(0);
+    point(400, 188);
+    input.poll();
+    expect(input.pointerSide).toBe(0);
+    point(400, 220);
+    input.poll();
+    expect(input.pointerSide).toBe(-1);
+  });
+
+  it('a turn of the wheel presses once, and holds for a moment after each event, to steer the bubble', () => {
+    const { input, wheel } = mouseScreen();
+    wheel(-100);
+    input.poll();
+    expect(input.wheelPressed).toBe(-1);
+    expect(input.up).toBe(true);
+    now += 100;
+    wheel(-100);
+    input.poll();
+    expect(input.wheelPressed).toBe(0);
+    expect(input.up).toBe(true);
+    now += 500;
+    input.poll();
+    expect(input.up).toBe(false);
+    wheel(100);
+    input.poll();
+    expect(input.wheelPressed).toBe(1);
+    expect(input.down).toBe(true);
+  });
+
+  it('never mixes with the keyboard: picked, the keys only work menus; not picked, the mouse does nothing in a game', () => {
+    const m = mouseScreen();
+    m.key('ArrowRight');
+    expect(m.input.right).toBe(false);
+    m.key('KeyZ');
+    expect(m.input.dragPressed).toBe(false);
+    expect(m.input.confirm).toBe(true);
+    const k = mouseScreen({ device: 'keyboard' });
+    k.point(700, 100);
+    k.click(0, 700, 100);
+    k.wheel(-100);
+    k.input.poll();
+    expect(k.input.right || k.input.dragPressed || k.input.wheelPressed !== 0 || k.input.pointerSide !== 0).toBe(false);
+    k.key('ArrowRight');
+    expect(k.input.right).toBe(true);
+  });
+});
+
 describe('the play area', () => {
   const RATIO = VIEW_W / VIEW_H;
 

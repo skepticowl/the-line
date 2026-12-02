@@ -877,7 +877,7 @@ export class Wavell {
     if ((this.state === 'appear' && this.cur[I.head + 1] < 1.5) || (this.sinking && this.eyesGone)) return;
     const tf = this.transform(line), H = this.headTf();
     const E = (lx: number, ly: number) => tf(...H(lx, ly));
-    const eyes = new Path2D();
+    const eyes = new Path2D(), sc = this.scale;
     // A slow blink now and then.
     const open = (this.time % 3.7) < 0.12 ? 0.15 : 1;
     const look = this.lookUp;
@@ -886,10 +886,11 @@ export class Wavell {
       const brow = 1.9 + look * 0.6;
       polyPath([...E(ex - 0.7, brow + (ex < 1 ? 0.5 : -0.1)), ...E(ex + 0.7, brow + (ex < 1 ? -0.1 : 0.5))], false, eyes);
       const [dx, dy] = E(ex + look * LOOK_FORWARD, PUPIL_Y + look);
-      eyes.moveTo(dx + 0.45, dy);
-      eyes.ellipse(dx, dy, 0.45, 0.45 * open, 0, 0, Math.PI * 2);
+      // The pupils and the stroke grow with him, as the rest of him does.
+      eyes.moveTo(dx + 0.45 * sc, dy);
+      eyes.ellipse(dx, dy, 0.45 * sc, 0.45 * sc * open, 0, 0, Math.PI * 2);
     }
-    neon.glow(eyes, this.powered ? COLORS.eye : this.sinking ? COLORS.danger : COLORS.white, this.powered ? 0.6 : 0.5, this.powered ? 1.6 : 1);
+    neon.glow(eyes, this.powered ? COLORS.eye : this.sinking ? COLORS.danger : COLORS.white, (this.powered ? 0.6 : 0.5) * eyeStroke(sc), this.powered ? 1.6 : 1);
 
     if (this.dizzy > 0 && this.alive) {
       // Three little stars circling his head.
@@ -939,7 +940,7 @@ export class Wavell {
         polyPath([...P(out * 1.3, 0.9), ...P(-out * 1.1, 0), ...P(out * 1.3, -0.9)], false, eyes);
       } else polyPath([...P(-0.9, i ? 0.5 : -0.4), ...P(0.9, i ? -0.4 : 0.5)], false, eyes);
     });
-    neon.glow(eyes, COLORS.white, 0.5);
+    neon.glow(eyes, COLORS.white, 0.5 * eyeStroke(sc));
   }
 
   /** Yellow, green, blue, then red just before it pops (as in the original). It starts from his own yellow, the moment it lets go. */
@@ -987,12 +988,13 @@ export class Wavell {
     const shine = new Path2D();
     shine.arc(x, y, r * 0.72, -2.5, -1.9);
     neon.glow(shine, '#ffffff', 0.45, 0.6);
-    const eyes = new Path2D();
+    // The bubble's eyes grow with him, as the bubble does.
+    const eyes = new Path2D(), sc = this.scale;
     for (const ex of [-BUBBLE_EYE_X, BUBBLE_EYE_X]) {
-      eyes.moveTo(x + ex - 0.9, y - BUBBLE_EYE_Y + (ex < 0 ? -0.5 : 0.4));
-      eyes.lineTo(x + ex + 0.9, y - BUBBLE_EYE_Y + (ex < 0 ? 0.4 : -0.5));
+      eyes.moveTo(x + (ex - 0.9) * sc, y + (-BUBBLE_EYE_Y + (ex < 0 ? -0.5 : 0.4)) * sc);
+      eyes.lineTo(x + (ex + 0.9) * sc, y + (-BUBBLE_EYE_Y + (ex < 0 ? 0.4 : -0.5)) * sc);
     }
-    neon.glow(eyes, COLORS.white, 0.55);
+    neon.glow(eyes, COLORS.white, 0.55 * eyeStroke(sc));
     mirror();
   }
 }
@@ -1004,6 +1006,8 @@ const AURA_RIPPLES = 3, AURA_RIPPLE = 0.5, AURA_GAP = 0.22, AURA_REACH = 1.1, AU
 const BUBBLE_EYE_X = 3.4, BUBBLE_EYE_Y = 2.6;
 const TASSEL = [[-2.6, 2.4], [-0.9, 4], [0.9, 4], [2.6, 2.4]];
 
+/** How much thicker the eyes' stroke is at a scale: half as much as he grows, so they stay crisp. */
+const eyeStroke = (scale: number) => 1 + (scale - 1) * 0.5;
 /** His eyes, across the head; the pupils' height; how far they roll up and forward when sinking. */
 const EYES = [0.6, 2.9], PUPIL_Y = 0.9, LOOK_UP = 0.75, LOOK_FORWARD = 0.4;
 /** How low his head can go, sinking, before his eyes are at the line and pop. */

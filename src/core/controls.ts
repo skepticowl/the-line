@@ -2,10 +2,13 @@
 // and they stay as they were left, from one visit to the next.
 
 export type Action = 'left' | 'right' | 'up' | 'down' | 'drag' | 'pull' | 'pause';
-export type Device = 'keyboard' | 'joypad';
+export type Device = 'keyboard' | 'joypad' | 'mouse';
 
 export interface Bindings {
-  /** Which of the two the CONTROL page and the hints talk about. Both always work. */
+  /**
+   * Which one the CONTROL page and the hints talk about. The keyboard and the joypad both
+   * always work; the mouse plays only when picked, and then the keys only work the menus.
+   */
   device: Device;
   keys: Record<Action, string[]>;
   pad: Record<Action, number[]>;
@@ -92,7 +95,7 @@ export function loadBindings(): Bindings {
   const b = defaultBindings();
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Bindings>;
-    if (saved.device === 'joypad') b.device = 'joypad';
+    if (saved.device === 'joypad' || saved.device === 'mouse') b.device = saved.device;
     for (const { action } of ACTIONS) {
       const keys = saved.keys?.[action], pad = saved.pad?.[action];
       if (Array.isArray(keys) && keys.length && keys.every((k) => typeof k === 'string')) b.keys[action] = keys;

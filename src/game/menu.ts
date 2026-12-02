@@ -7,7 +7,7 @@
 // What stands at the front is always the game's real line and the real Wavell, so a game
 // starts right there. The one on its way out is a copy of the two, for the time it takes.
 
-import { ACTIONS, RESERVED_KEYS, actionLabel, bindKey, bindPad, defaultBindings, keyLabel, padLabel, saveBindings, type Action } from '../core/controls';
+import { ACTIONS, RESERVED_KEYS, actionLabel, bindKey, bindPad, defaultBindings, keyLabel, padLabel, saveBindings, type Action, type Device } from '../core/controls';
 import type { Captured, Controls, Input } from '../core/input';
 import { usesTouch } from '../core/input';
 import { COLORS, type Neon, clamp, lerp, smooth, smoothPath } from '../core/neon';
@@ -400,7 +400,7 @@ export class Menu {
       const over = rowAt(n, inp.mouseY - n.oy);
       if (over !== null) this.row = over;
     }
-    if (ROWS[this.row].kind === 'device' && (inp.menuLeft || inp.menuRight)) this.toggleDevice();
+    if (ROWS[this.row].kind === 'device' && (inp.menuLeft || inp.menuRight)) this.toggleDevice(inp.menuLeft ? -1 : 1);
     if (inp.tap) {
       const hit = rowAt(n, inp.tap[1] - n.oy);
       if (hit === null) return;
@@ -416,6 +416,7 @@ export class Menu {
     // In the Android TV app the joypad's buttons arrive as fixed keys: there is nothing to change.
     else if (inp.padOnly) this.note = 'THE APP SETS THESE BUTTONS';
     else if (row.kind === 'device') this.toggleDevice();
+    else if (inp.binds.device === 'mouse' && row.kind === 'bind') this.note = 'THE MOUSE BUTTONS CAN\'T BE CHANGED';
     else if (row.kind === 'reset') {
       const device = inp.binds.device;
       inp.setBindings({ ...defaultBindings(), device });
@@ -427,10 +428,12 @@ export class Menu {
     }
   }
 
-  private toggleDevice() {
-    if (this.g.input.padOnly) return;
-    const b = this.g.input.binds;
-    b.device = b.device === 'keyboard' ? 'joypad' : 'keyboard';
+  /** The next input along (-1: the one before): keyboard, mouse, joypad. A TV has no mouse to pick. */
+  private toggleDevice(step = 1) {
+    const inp = this.g.input;
+    if (inp.padOnly) return;
+    const b = inp.binds, all: Device[] = inp.tv ? ['keyboard', 'joypad'] : ['keyboard', 'mouse', 'joypad'];
+    b.device = all[mod(all.indexOf(b.device) + step, all.length)];
     saveBindings(b);
     sfx.play('flipUp', 0.4);
   }
@@ -677,7 +680,7 @@ export class Menu {
 
   /** The CONTROL page with a keyboard or a joypad: every action, and what it is on. */
   private drawControl() {
-    const n = this.g.neon, s = hudSize(n), inp = this.g.input, b = inp.binds, pad = b.device === 'joypad';
+    const n = this.g.neon, s = hudSize(n), inp = this.g.input, b = inp.binds, pad = b.device === 'joypad', mouse = inp.mouseOn;
     const show = smooth(this.gone), left = n.w / 2 - s * 0.8, right = n.w / 2 + s * 0.8, size = s * 0.72, GOLD = '#c9a640';
     n.fade = show;
     ROWS.forEach((row, i) => {
@@ -685,17 +688,18 @@ export class Menu {
       if (on) n.text('>', left - s * (row.kind === 'bind' ? 6.2 : row.kind === 'device' ? 2.6 : 5.6), y, size, COLORS.hud, 'left');
       if (row.kind === 'device') {
         n.text('INPUT', left, y, size, color, 'right', alpha);
-        n.text(pad ? '< JOYPAD >' : inp.tv ? '< REMOTE >' : '< KEYBOARD >', right, y, size, color, 'left', alpha);
+        n.text(pad ? '< JOYPAD >' : mouse ? '< MOUSE >' : inp.tv ? '< REMOTE >' : '< KEYBOARD >', right, y, size, color, 'left', alpha);
       } else if (row.kind === 'bind') {
         n.text(row.label, left, y, size, color, 'right', alpha);
         const waiting = this.capturing === row.action, keys = pad ? b.pad[row.action].slice(0, 2).map(padLabel) : b.keys[row.action].slice(0, 2).map(keyLabel);
-        const text = waiting ? (pad ? 'PRESS A BUTTON...' : 'PRESS A KEY...') : keys.join(' / ');
+        const text = waiting ? (pad ? 'PRESS A BUTTON...' : 'PRESS A KEY...') : mouse ? MOUSE_ROWS[row.action] : keys.join(' / ');
         n.text(text, right, y, size, waiting ? '#ffffff' : color, 'left', waiting ? 0.55 + 0.45 * Math.sin(this.g.time * 8) : alpha);
       } else n.text(row.kind === 'reset' ? 'RESTORE DEFAULTS' : 'BACK', n.w / 2, y, size, color, 'center', alpha);
     });
     const foot = this.note || (this.capturing ? (inp.tv ? 'BACK: leave it as it is' : 'Esc: leave it as it is')
       : pad && !inp.padFound ? 'NO JOYPAD FOUND: CONNECT ONE AND PRESS A BUTTON'
         : pad ? `THE LEFT STICK WALKS AS WELL   ·   ${inp.padOnly ? 'B' : 'BACK'}: MENU`
+          : mouse ? 'POINT AT HIM TO STAND   ·   THE KEYS ONLY WORK THE MENUS   ·   Esc menu'
           : inp.tv ? 'BACK pause / menu   ·   ANY REMOTE BUTTON CAN BE BOUND'
             : 'Esc menu   M mute   F fullscreen   N nostalgia');
     n.text(foot, n.w / 2, rowY(n, ROWS.length) + s * 0.3, s * 0.55, this.note ? COLORS.danger : GOLD);
@@ -758,5 +762,14 @@ function drawArrow(n: Neon, x: number, y: number, dx: number, dy: number, size: 
   else chevron(n, x, y, dx, dy, size, color, 0.8);
 }
 
+/** What the mouse does for each action, when it is the one playing: for the hints and the CONTROL page. */
+const MOUSE_NAMES: Partial<Record<Action, string>> = {
+  left: 'POINT LEFT', right: 'POINT RIGHT', up: 'WHEEL UP', down: 'POINT ACROSS THE LINE', drag: 'LEFT CLICK', pull: 'RIGHT CLICK', pause: 'MIDDLE CLICK',
+};
+/** The same on the CONTROL page, where there is room to say it all. */
+const MOUSE_ROWS: Record<Action, string> = {
+  left: 'POINT LEFT OF HIM', right: 'POINT RIGHT OF HIM', up: 'POINT ABOVE THE LINE / WHEEL UP', down: 'POINT BELOW THE LINE / WHEEL DOWN',
+  drag: 'LEFT CLICK', pull: 'RIGHT CLICK', pause: 'MIDDLE CLICK',
+};
 /** What to press for an action, in the words of the device in use: for the game's hints. */
-export const pressFor = (inp: Input, action: Action) => actionLabel(inp.binds, action);
+export const pressFor = (inp: Input, action: Action) => (inp.mouseOn ? MOUSE_NAMES[action] : undefined) ?? actionLabel(inp.binds, action);

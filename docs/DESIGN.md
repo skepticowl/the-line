@@ -34,7 +34,7 @@ Up to level 3, threats come one at a time, with a second of clear line between t
 
 ## Levels
 
-There are 10 levels, each costing 50 points more than the one before (level 10 starts at 2250), so the bigger scores of the later levels, and of a bigger Wavell, still take a while to climb through. The end of the line crumbles faster each level. A new level is not announced by a banner: the nearest background line writes it, LEVEL 2 … and at level 10 the boss's name, THE SILENCER, in the title's hand, going by from right to left. Level 10 is the last: the boss fight against THE SILENCER (see [The boss](#the-boss)). Beating him starts the levels over from level 1, on a harder loop in a random time signature, with the music still in full: the line continues. The tempo and the points a level costs do not start over: they carry on from the boss, the tempo rising more gently (1 BPM a level from 90) and each level costing what a level 11, 12 and so on would.
+There are 10 levels, each costing 50 points more than the one before, and from level 3 125 more (level 10 starts at 4350, so the boss should take well over ten minutes to reach), so the bigger scores of the later levels, and of a bigger Wavell, still take a while to climb through. The end of the line crumbles faster each level. A new level is not announced by a banner: the nearest background line writes it, LEVEL 2 … and at level 10 the boss's name, THE SILENCER, in the title's hand, going by from right to left. Level 10 is the last: the boss fight against THE SILENCER (see [The boss](#the-boss)). Beating him starts the levels over from level 1, on a harder loop with every enemy in from the start and a shorter bar each loop (4/4, 7/8, 3/4, 2/4), so the enemies' cues come closer together, with the music still in full: the line continues. The tempo and the points a level costs do not start over: they carry on from the boss, the tempo rising more gently (1 BPM a level from 90) and each level costing what a level 11, 12 and so on would.
 
 ## The threats
 
@@ -46,6 +46,7 @@ There are 10 levels, each costing 50 points more than the one before (level 10 s
 | **Line reflux** | Runs parallel to the line, on one side of it, half Wavell's height away | Be on the other side |
 | **Disturchin** (`urchin.ts`) | Stays still, on both sides of the line. It starts as a fuzz on the line, then bursts out in spikes for a second | Pull it, or wait it out |
 | **Bubble Burst** (`bubble.ts`) | Blisters out of either side of the line, swells and bursts. From level 6, some float off and burst in the air | Pop it early with the right attack, or keep clear |
+| **Quake** (`quake.ts`) | From level 6, the line itself: a fuzz closing in on him from both edges of the screen, yellow turning orange, to the Silencer's wobble bass. Where it meets, at him, the whole line turns into a flashing saw for a couple of seconds, to his saw's whine | Nothing kills it. Float high before the ends meet, and land once it has gone. On the line it is one hit; a bubble that touches the teeth bursts |
 
 The rule for opposite sides doesn't apply to the Disturchin, which sticks out on both sides of the line: a pull always kills it and a wipe always feeds it. Each wipe bounces it back a little, as the wrong attack does to the other enemies, starts its time over and adds half a second to it, makes it bigger and takes one more pull to undo, with dots showing how many are left. Each size is worth 3 more points.
 
@@ -56,6 +57,8 @@ Running into it, you both bounce back, away from each other, and you lose that g
 A Bubble Burst sprays drops that make Wavell dizzy: no moves for a moment and slow walking for two seconds. The wrong attack makes it swell and burst sooner. Walking into one on his side pops it but leaves him dizzy too; on the other side of the line he just walks by. Popped by an attack it leaves its sparkles like any kill; walked into, it leaves none.
 
 From level 6, half of them let go of the line partway and float off, the way his own bubble does. Attacks along the line can't reach them, and a fed one is too heavy to go. When one bursts in the air, the spray pops his bubble, and leaves him dizzy if he is on the line under it.
+
+The Quake is the late game's hazard: once a level on levels 6 and 7, twice on 8 and 9, and only when the end of the line is off the screen. It is not an enemy to answer but a timing test for the bubble: the two fronts closing in on him are the clock, wherever he walks. Float too late and the saw catches him, or the bubble bursts on its teeth; float as soon as the fuzz shows and the bubble bursts before the saw has gone. It turns the one escape the player has always had into the only one. It borrows the Silencer's sounds, his wobble bass and his saw, as a taste of what is coming.
 
 ## The boss
 
@@ -76,7 +79,7 @@ His entrance takes its time, to make the fight an event: the music falls silent,
 
 He can't be skipped: a bubble that floats close to him, or tries to go over him, makes him bristle into a big urchin, spiky on both sides of the line, and one spike shoots out at the bubble and pops it. The fight is about facing him, not getting past him, and getting close is punished at once.
 
-He is seen before the fight: twice a loop, in levels 4 and 7, he comes to check on Wavell. The music goes quiet, one layer after another, then he rises quietly, smaller, to a lighter version of his own music, uses one power once (on the first loop a single cat shot, then the saw), stares, and sinks back into the line. He can't be hurt on a visit, and he never shows the front wave: the way to hurt him is kept for the fight. The visits are a threat that breaks up the levels and a preview of the fight, so level 10 doesn't come out of nowhere.
+He is seen before the fight: once a loop, near the end of level 6 or 7, he comes to check on Wavell. The music goes quiet, one layer after another, then he rises quietly, smaller, to a lighter version of his own music, uses one power once (on the first loop a single cat shot), stares, and sinks back into the line, still moving right so he never ends up in Wavell's way. Nothing is written: the hush and his rising say it. He can't be hurt on a visit, and he never shows the front wave: the way to hurt him is kept for the fight. The visits are a threat that breaks up the levels and a preview of the fight, so level 10 doesn't come out of nowhere.
 
 He climbs out with the screen shaking rather than a title. Beaten, the music plays on in full, and THE LINE CONTINUES is written by the nearest background line, in the title's hand, going by from right to left.
 

@@ -2,7 +2,7 @@
 
 Your world is a line. You are a wave on it, and the end of the line is coming.
 
-*The Line* is a browser game drawn entirely in glowing vector strokes, at the screen's native resolution, with keyboard and touch controls. Nothing is a sprite: the hero, the enemies and the ground are one vibrating string, simulated with the wave equation.
+*The Line* is a browser game drawn entirely in glowing vector strokes, at the screen's native resolution, with keyboard, mouse, joypad and touch controls. Nothing is a sprite: the hero, the enemies and the ground are one vibrating string, simulated with the wave equation.
 
 ![The title screen](docs/images/title.png)
 
@@ -44,20 +44,20 @@ npm start
 
 Keep walking right. The end of the line crumbles in behind you, faster every level, so every stop costs ground. The gauge under your size counter shows how much lead is left.
 
-On a computer, the keys and the joypad's buttons can be changed from CONTROL in the menu; on a TV, CONTROL shows what the remote's buttons do, and ← → switches to the joypad to change its buttons. The defaults:
+On a computer, CONTROL in the menu picks the keyboard, the mouse or the joypad (the keyboard and the mouse never play together), and the keys and the joypad's buttons can be changed there; on a TV, CONTROL shows what the remote's buttons do, and ← → switches to the joypad to change its buttons. The defaults:
 
-| Action | Keyboard | Joypad | Touch | LG TV remote |
-| --- | --- | --- | --- | --- |
-| Walk | ← → or A D | D-pad or left stick | Left thumb, sideways | ← → |
-| Go through the line | Towards it: ↓ or S on top, ↑ or W underneath | Towards it | Left thumb, towards it | Towards it (↑ ↓) |
-| Float | Away from it: ↑ or W on top, ↓ or S underneath | Away from it | Left thumb, away from it | Away from it (↑ ↓) |
-| Pull | X or Ctrl | X | Right thumb, swipe sideways | CH − (or green) |
-| Wipe | Z, Shift or Space | A | Right thumb, swipe up or down | CH + (or red) |
-| Mute | M | | Speaker icon | |
-| Fullscreen | F (also in the installed app on a computer) | | Corners icon, under the audio icon (not in the installed app on a phone, which is fullscreen already) | |
-| Nostalgia (low resolution look) | N | | Checkerboard icon | |
-| Pause | P | Start | | OK or Play, or Back |
-| Back to the start screen | Esc | Back | | Back, while paused |
+| Action | Keyboard | Joypad | Mouse | Touch | LG TV remote |
+| --- | --- | --- | --- | --- | --- |
+| Walk | ← → or A D | D-pad or left stick | Point left or right of Wavell | Left thumb, sideways | ← → |
+| Go through the line | Towards it: ↓ or S on top, ↑ or W underneath | Towards it | Point to the other side of the line | Left thumb, towards it | Towards it (↑ ↓) |
+| Float | Away from it: ↑ or W on top, ↓ or S underneath | Away from it | Wheel away from the line (up on top, down underneath); the bubble then follows the pointer | Left thumb, away from it | Away from it (↑ ↓) |
+| Pull | X or Ctrl | X | Right click | Right thumb, swipe sideways | CH − (or green) |
+| Wipe | Z, Shift or Space | A | Left click | Right thumb, swipe up or down | CH + (or red) |
+| Mute | M | | Speaker icon | Speaker icon | |
+| Fullscreen | F (also in the installed app on a computer) | | Corners icon | Corners icon, under the audio icon (not in the installed app on a phone, which is fullscreen already) | |
+| Nostalgia (low resolution look) | N | | Checkerboard icon | Checkerboard icon | |
+| Pause | P | Start | Middle click (or P) | | OK or Play, or Back |
+| Back to the start screen | Esc | Back | Esc | | Back, while paused |
 
 In the menu, ↑ goes to the line behind and ↓ to the one before, round and round; Enter (or a wipe or a pull, or A) picks the line at the front: Wavell pulls it in, and that opens it. On a phone, swipe up or down and tap.
 
@@ -132,6 +132,7 @@ The game runs on the left and every difficulty number sits on the right. Play wh
 | One at a time | Up to which level threats come one at a time, and the clear line between them |
 | Sinepede, Worm, Disturchin, Bubble Burst | Speed, how often they come, when they first appear. Also: the Sinepede's segments and its clock rate while Wavell stands, the Worm's while he is under the line, the Disturchin's warning and how long its spikes stay out, the Bubble's time to burst, its side, and when it starts floating off the line |
 | Whiplash, Reflux | Chance per roll, how often it rolls, when it first appears |
+| Quake | From which level it comes once a level and twice, how far into the level and how long between the two, how long the fuzz takes to close in on Wavell, how long the saw stays out |
 | Fighting | Knockback, the most sizes a creature can grow |
 | Rage | From which level a knot comes (one a level), how far into the level, how long it stays, its waves' speed and the points for each creature it clears |
 | Killerwave | From which level it comes, how often, how much line it needs behind Wavell, how fast and how long its fin chases him, how long its body takes to come up, its speed charging and ridden, how long a ride lasts, and the points for each creature it clears |
@@ -241,7 +242,7 @@ src/
     line.ts        The line itself: a wave-equation string
     crumble.ts     A creature coming apart at the end of the line
     fx.ts          Sparks, score popups
-    actors/        Wavell, Sinepede, Disturchin, Worm, Bubble Burst, the Silencer (the boss)
+    actors/        Wavell, Sinepede, Disturchin, Worm, Bubble Burst, the Quake, the Silencer (the boss)
   data/            The tunable numbers and the files the editors save
   editors/         The difficulty editor and the animation lab
 test/              Headless tests: the real simulation, no browser
