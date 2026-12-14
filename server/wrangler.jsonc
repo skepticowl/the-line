@@ -1,0 +1,17 @@
+// The online scoreboard's Worker. See server/README.md for setting it up.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "the-line-scores",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "the-line-scores",
+      // Filled in once, from what `npx wrangler d1 create the-line-scores` prints.
+      "database_id": "1d29596d-5c94-443b-8807-d6101c0f7f1e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

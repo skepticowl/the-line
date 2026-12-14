@@ -13,6 +13,7 @@ Every rule the game follows, with its numbers, as of 10 November 2026. It is tak
 - [Scoring and levels](#scoring-and-levels)
 - [Music, beat and sound](#music-beat-and-sound)
 - [Visuals and screens](#visuals-and-screens)
+- [Online scoreboard](#online-scoreboard)
 - [Platform and saving](#platform-and-saving)
 - [Where the rules live](#where-the-rules-live)
 
@@ -55,7 +56,7 @@ The player can change keys and joypad buttons under CONTROL in the menu, and pic
 - **Joypad stick and stuck keys.** The stick counts past half way. Each axis only counts once it has been seen near the middle (within 0.25), so a trigger or a joypad that comes back with its axes in another order can't hold a direction down. Held keys are let go when a game starts, when a joypad turns up or comes back, and when the page loses focus or goes to the background. On Android a joypad's first press can come in as a key whose release never arrives, which used to keep up held, so the bubble only rose.
 - **Android TV app.** It turns the joypad into keys: the d-pad and the left stick are the arrows, A wipes, X pulls, Start pauses and carries on, and B (or Back) goes back to the start screen from the pause; in a game it does nothing, and anywhere else it does what Esc does. It opens the game with `?pad`, so the hints and CONTROL name the joypad's buttons (A, X, START, B) and CONTROL can't change them; picking one says THE APP SETS THESE BUTTONS.
 - **Directions are relative to the line.** "Towards" goes through it and "away" floats off, on whichever side Wavell is.
-- **Menu.** ↑ and ↓ (or the mouse wheel) cycle the entries (START, CONTROL, CREDITS, FLATTEN). Enter, a wipe, a pull or joypad A picks the front one: Wavell pulls it in to open it. On a phone, swipe up or down and tap.
+- **Menu.** ↑ and ↓ (or the mouse wheel) cycle the entries (START, SCORES, CONTROL, CREDITS, FLATTEN; SCORES only in a build with the online board, see [Online scoreboard](#online-scoreboard)). Enter, a wipe, a pull or joypad A picks the front one: Wavell pulls it in to open it. On a phone, swipe up or down and tap.
 - **Top-right buttons without a pointer.** The speaker, nostalgia and fullscreen buttons can be reached from the start screen's menu and from the pause. → lights the speaker with a pulsing ring, ← goes to nostalgia and ← again leaves the buttons, ↓ from the speaker goes to fullscreen and ↑ back. Enter or joypad A presses the lit button; Esc, B or Back leaves the buttons first, rather than the pause. In the pause, Start (or P) still carries on from a lit button, and Enter presses the button rather than carrying on. A tap or click anywhere leaves the buttons. A browser may not go fullscreen from a joypad button, since it only allows it after a key, click or tap.
 - **FLATTEN** quits: the screen goes dark over 1.2 s and the game closes (the installed app's window, the LG TV app, and the Android TV app, which closes itself when the page asks, since its web view ignores the browser's close). A browser tab the page did not open itself may stay open: then it says so, and after 0.5 s any key or tap brings the menu back.
 - **First-time hints.** Each enemy and each mistake (such as a wrong attack) shows a hint the first time, for 3.5 s, worded for keys or touch depending on the input in use. Once the levels start over after the boss, no hints show again.
@@ -413,11 +414,24 @@ Everything is drawn as glowing vector strokes at the screen's native resolution.
 - **HUD.** Top left: size circles, with the lead gauge under them. Score with its multiplier to the left. Points pop up where they are earned. Each new level is written along the line behind (see above), not shown as a banner. During the boss fight, THE SILENCER and a circle for each size he has left sit under the level, fading in as he first glares at Wavell (not while he climbs out).
 - **Nostalgia mode** (N or the checkerboard icon) gives a low-resolution look and is saved in the browser.
 
+## Online scoreboard
+
+The hosted game has an online board of the best players. It runs on a small server of its own (a Cloudflare Worker with a D1 database, in `server/`); the game stays on GitHub Pages. A build made without the board's address (`VITE_SCORE_API`) has no board: no SCORES entry and no initials at game over, as before.
+
+- **Initials at game over.** After FLATLINED (0.8 s in), any game that scored at least 1 point asks for three initials, arcade style: letters A to Z and digits 0 to 9. ↑ and ↓ change the letter (wrapping from 9 back to A), ← and → move between the three, Enter or OK moves to the next and sends from the last. Esc or Back skips: nothing is sent. With touch or a mouse, tap the arrows above and below a letter, then SEND or SKIP. The initials start as the ones last sent (AAA the first time). Then "press any key" carries on to the title, 0.6 s after sending or skipping.
+- **Not sent:** a game started with `?level` or `?size`, and initials on a short blocklist of rude words ("PICK OTHER LETTERS"). Quitting a game from the pause doesn't offer the board either: only a game over does.
+- **What is sent:** the initials, score, level, loop, seconds played (game time, all loops) and the game's version.
+- **The answer:** "ABC: PLACE N ON THE BOARD", where N is the place of that score among the best of each set of initials. Offline, or with the server down or busy, the score is saved in the browser ("OFFLINE: IT GOES ONLINE NEXT TIME") and sent the next time the game starts or the browser comes back online, oldest first. At most 20 wait; past that the oldest go. A score the server refuses is dropped.
+- **SCORES page.** The menu's SCORES entry shows the top 10: place, initials, best score, and the level (and loop, past the first) it reached. Each set of initials shows once, at its best; on a tie the earlier score is above. The player's own initials (the last sent from this browser) are bright. It is fetched afresh each time the page opens, and says LOADING..., THE BOARD IS OFFLINE or NO SCORES YET when there is nothing to list. Enter, OK, a tap or Esc goes back.
+- **Checks on the server.** Malformed scores are refused: initials not 3 of A–Z and 0–9 or blocked, a score not a whole number from 1 to 10,000,000, a level not 1 to 30, a loop not 0 to 50, a time not above 0 and at most 24 hours. A score above 3,000 + 40 points per second played is kept but hidden from the board (it gets no place: "SCORE SENT"); hidden ones can be shown by hand in the database. One address may send 10 scores an hour; past that the score waits in the browser.
+- **Privacy.** The server keeps a salted hash of the sender's address for the hourly limit and clears it after a day. Nothing else about the player is stored.
+- **Not proof.** The game runs in the player's browser, so a determined cheat can send a made-up score that passes the checks. The board is for fun, not prizes.
+
 ## Platform and saving
 
 The game runs in the browser at <https://skepticowl.github.io/the-line/> and installs as an app (PWA), which also lets it play offline.
 
-- **Saved in the browser:** best score, key bindings, audio choices (mute, style, time signature) and Nostalgia mode. Nothing is saved online.
+- **Saved in the browser:** best score, key bindings, audio choices (mute, style, time signature), Nostalgia mode, the initials last sent and scores waiting to be sent. Only scores sent to the [online scoreboard](#online-scoreboard) are saved online.
 - **Phones:** best held sideways. Held upright, the play area is the same and the view grows taller around it: more sky and two more far lines above and below, the HUD at the top of the screen, the thumb controls at the bottom; nothing changes in play. The screen is not locked sideways, in fullscreen or in the installed app. The corners icon goes fullscreen, except on iPhone. Install from the start screen's install button; on iPhone, from the Share menu.
 - **Old address:** the game used to live at matamadio.github.io/the-line/. That address now forwards here (with the same query, so the TV apps still open in TV mode), and retires the old offline copy of an app installed from it. Best scores and settings saved there stay there: they are kept per address.
 - **Own id:** the game lives under skepticowl.github.io, where other apps may join it, so the manifest has its own explicit id (`/the-line/`).
@@ -436,6 +450,7 @@ The game runs in the browser at <https://skepticowl.github.io/the-line/> and ins
 | Beat and cue beats | `src/game/beat.ts` | Code |
 | Music styles | `src/core/styles.ts`, `src/core/music.ts` | Code |
 | Sound effects | `src/core/sfx.ts` | Code |
+| Online scoreboard: what it accepts and hides | `src/core/scoreRules.ts` (shared by the game and `server/`) | Code |
 | Design intent | [`docs/DESIGN.md`](DESIGN.md) | Text |
 
 **Open question:** Wavell has one life and size as armour. The design notes call this a trial that may prove too hard.

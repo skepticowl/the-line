@@ -13,6 +13,7 @@ Your world is a line. You are a wave on it, and the end of the line is coming.
 - [Run it](#run-it)
 - [How to play](#how-to-play): [on a phone](#on-a-phone)
 - [The editors](#the-editors): [difficulty editor](#difficulty-editor), [animation lab](#animation-lab), [keyframe editor](#keyframe-editor), [boss editor](#boss-editor)
+- [Online scoreboard](#online-scoreboard)
 - [Project layout](#project-layout)
 - [Commands](#commands)
 - [Contributing, credits and license](#contributing)
@@ -227,6 +228,41 @@ The real stroke is drawn over a grid, with the keys either side shown faintly (o
 
 **Keys:** Ctrl+S saves to `boss.json`, Ctrl+Z and Ctrl+Y undo and redo.
 
+## Online scoreboard
+
+The board of best players runs on a small server in `server/`: a [Cloudflare Worker](https://developers.cloudflare.com/workers/) with a D1 database, on Cloudflare's free plan. The game stays on GitHub Pages and calls it from the browser. The game is built with the server's address in `VITE_SCORE_API`; without one there is no board, and the game plays as before. The rules are in [docs/RULES.md](docs/RULES.md#online-scoreboard).
+
+**To run it locally**, start the server with `npm run scores` (it listens on `http://localhost:8787`, with a database of its own in `server/.wrangler/`), then put this line in a file `.env.development.local` at the top of the repository and run `npm start`:
+
+```text
+VITE_SCORE_API=http://localhost:8787
+```
+
+**To put it online** (once, with a Cloudflare account):
+
+```bash
+cd server
+npm install
+npx wrangler login
+npx wrangler d1 create the-line-scores
+```
+
+Copy the `database_id` it prints into `server/wrangler.jsonc`, then:
+
+```bash
+npm run migrate
+npx wrangler secret put SALT
+npm run deploy
+```
+
+`SALT` is any long random text: it is mixed into the hash of each sender's address. `deploy` prints the Worker's address, such as `https://the-line-scores.<account>.workers.dev`. Set it as the repository variable `SCORE_API` (Settings → Secrets and variables → Actions → Variables). The next deploy of the site builds it in. Later changes to the server go out with `npm run deploy` from `server/`; a new file in `server/migrations/` needs `npm run migrate` first.
+
+**To look at the scores**, or to show a hidden one, use the database's console in the Cloudflare dashboard, or for example:
+
+```bash
+npx wrangler d1 execute the-line-scores --remote --command "SELECT * FROM scores WHERE hidden = 1"
+```
+
 ## Project layout
 
 ```text
@@ -249,6 +285,7 @@ test/              Headless tests: the real simulation, no browser
 tools/             The dev server's save endpoint for the editors, the build's service worker
 webos/             The LG TV app, which opens the hosted game
 android/           The Android TV app (NVIDIA Shield), which does the same and turns a joypad into keys
+server/            The online scoreboard: a Cloudflare Worker with a D1 database
 install-lg-tv.bat  Puts the LG TV app back on the TV, fetching its key again if it has changed
 public/            Sounds, app icons and the app manifest
 docs/              Game rules reference (RULES.md), design notes and the original game's event list
@@ -263,6 +300,7 @@ docs/              Game rules reference (RULES.md), design notes and the origina
 | `npm run difficulty` | Opens the difficulty editor |
 | `npm run lab` | Opens the animation lab |
 | `npm run phone` | Runs the game so phones on your network can reach it |
+| `npm run scores` | Runs the online scoreboard's server locally (see [Online scoreboard](#online-scoreboard)) |
 | `npm run check` | Type-checks and runs the tests: what CI runs on each pull request |
 | `npm run build` | Type-checks and builds the static site into `dist/` |
 | `npm run preview` | Serves `dist/` to try out the build |

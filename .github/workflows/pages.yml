@@ -33,6 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # The online scoreboard's address (see server/README.md). Unset: the game has no online board.
+          VITE_SCORE_API: ${{ vars.SCORE_API }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

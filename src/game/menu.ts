@@ -12,6 +12,7 @@ import type { Captured, Controls, Input } from '../core/input';
 import { usesTouch } from '../core/input';
 import { COLORS, type Neon, clamp, lerp, smooth, smoothPath } from '../core/neon';
 import { quitApp } from '../core/app';
+import { boardOnline, fetchTop, lastInitials, type BoardRow } from '../core/scoreboard';
 import { sfx } from '../core/sfx';
 import { Wavell } from './actors/wavell';
 import type { Game } from './game';
@@ -19,7 +20,7 @@ import { chevron, hudSize, retroSprite } from './hud';
 import { strokeWord } from './lettering';
 import { SpringLine } from './line';
 
-export type MenuPage = 'main' | 'control' | 'credits' | 'flatten';
+export type MenuPage = 'main' | 'scores' | 'control' | 'credits' | 'flatten';
 
 /** Where he stands on the menu's lines, as a share of the screen: left of the word, as in the original. */
 export const MENU_FOCUS = 0.3;
@@ -27,7 +28,10 @@ export const MENU_FOCUS = 0.3;
 const WORD_CENTRE = 0.57, WORD_SCALE = 0.22;
 /** How high the lettering stands, in units of its stroke. */
 const WORD_HEIGHT = 94;
-export const ENTRIES = ['START', 'CONTROL', 'CREDITS', 'FLATTEN'] as const;
+/** SCORES is only there when the game was built with an online board (VITE_SCORE_API). */
+export const ENTRIES: readonly string[] = ['START', ...(boardOnline() ? ['SCORES'] : []), 'CONTROL', 'CREDITS', 'FLATTEN'];
+/** How many places the SCORES page shows. */
+export const BOARD_ROWS = 10;
 /** Credits */
 export const CREDIT_NAMES = ['A game by SkepticOwl', 'Vibecoded with Claude Code', 'Thanks to:', 'Taddelya', 'Cherry Pie', 'Tatosgames', 'Sine Wavington', 'Anna Logue', 'Rick O\'Chet', 'Phil Harmonic', 'Amp Litude', 'Al Gorithm', 'Dee Bugger', 'Justin Case', 'Ty Dwave', 'Mr. Wavell\'s Hairdresser',];
 
@@ -132,6 +136,8 @@ export class Menu {
   private hauled = false;
   /** Where START stands on the line once a game has begun: the view moves off, and the word stays on the line, ahead of him. */
   private startX = 0;
+  /** The SCORES page's board: 'loading' until it arrives, null if it couldn't be fetched. */
+  board: BoardRow[] | null | 'loading' = 'loading';
   /** Each name's width, for one size of text. */
   private widths: { key: string; names: number[]; total: number } | null = null;
 
@@ -266,7 +272,8 @@ export class Menu {
       return;
     }
     this.fromGame = false;
-    this.page = entry === 'CONTROL' ? 'control' : 'credits';
+    this.page = entry === 'CONTROL' ? 'control' : entry === 'SCORES' ? 'scores' : 'credits';
+    if (this.page === 'scores') this.loadBoard();
     this.row = 1;
     // A mouse that happens to be over a row hasn't picked it.
     this.mouseX = g.input.mouseX;
@@ -274,6 +281,12 @@ export class Menu {
     this.scroll = 0;
     this.note = '';
     g.wavell.kill('zap');
+  }
+
+  /** Fetches the board for the SCORES page, afresh each time it opens. */
+  private loadBoard() {
+    this.board = 'loading';
+    void fetchTop(BOARD_ROWS).then((rows) => { if (this.page === 'scores') this.board = rows; });
   }
 
   /** Back from a page. */
@@ -292,7 +305,8 @@ export class Menu {
     const shown = this.page === 'main' && g.morphT >= g.morphEnd - (this.fromGame ? RETURN_TIME : 0) && !this.hauled;
     this.stack = clamp(this.stack + (shown ? dt : -dt) / (this.fromGame ? RETURN_TIME : STACK_TIME), 0, 1);
     if (this.stack >= 1) this.fromGame = false;
-    this.gone = clamp(this.gone + (this.page === 'control' ? dt : -dt) / PAGE_TIME, 0, 1);
+    // The CONTROL and SCORES pages are lists: the front line moves off for them.
+    this.gone = clamp(this.gone + (this.page === 'control' || this.page === 'scores' ? dt : -dt) / PAGE_TIME, 0, 1);
     if (this.page === 'credits') this.scroll += CREDIT_SPEED * dt;
     if (this.page === 'flatten') {
       this.quitT += dt;
@@ -352,7 +366,7 @@ export class Menu {
       return;
     }
     if (this.page === 'main') this.handleMain(inp);
-    else if (this.page === 'credits' || usesTouch(inp)) { if (inp.confirm || inp.tap) this.back(); }
+    else if (this.page === 'credits' || this.page === 'scores' || usesTouch(inp)) { if (inp.confirm || inp.tap) this.back(); }
     else if (this.remoteGuide) {
       // Nothing to change on the remote: ← → switches to the joypad, which can be rebound.
       if (inp.menuLeft || inp.menuRight) this.toggleDevice();
@@ -588,7 +602,8 @@ export class Menu {
     if (this.page === 'credits') {
       this.drawCredits();
       n.text(touch ? 'tap to go back' : inp.tv ? 'OK to go back' : 'Enter to go back', n.w / 2, n.h - s * 1.4, s * 0.55, '#c9a640');
-    } else if (touch) this.drawTouchGuide();
+    } else if (this.page === 'scores') this.drawScores();
+    else if (touch) this.drawTouchGuide();
     else if (this.remoteGuide) this.drawRemoteGuide();
     else this.drawControl();
   }
@@ -678,6 +693,28 @@ export class Menu {
     });
   }
 
+  /** The SCORES page: the best of each set of initials, best first, with the player's own picked out. */
+  private drawScores() {
+    const n = this.g.neon, s = hudSize(n), inp = this.g.input, size = s * 0.72, GOLD = '#c9a640', cx = n.w / 2, board = this.board;
+    n.fade = smooth(this.gone);
+    n.text('BEST PLAYERS', cx, rowY(n, 0), s * 0.85, COLORS.hud);
+    if (board === 'loading' || board === null || board.length === 0) {
+      const say = board === 'loading' ? 'LOADING...' : board === null ? 'THE BOARD IS OFFLINE' : 'NO SCORES YET';
+      n.text(say, cx, rowY(n, 3), size, GOLD, 'center', board === 'loading' ? 0.55 + 0.45 * Math.sin(this.g.time * 4) : 0.8);
+    } else {
+      const mine = lastInitials();
+      board.forEach((r, i) => {
+        const y = rowY(n, i + 1.3), own = r.initials === mine, color = own ? COLORS.hud : GOLD, alpha = own ? 1 : 0.8;
+        n.text(`${i + 1}.`, cx - s * 4.2, y, size, color, 'right', alpha);
+        n.text(r.initials, cx - s * 3.4, y, size, color, 'left', alpha);
+        n.text(String(r.score), cx + s * 2.4, y, size, color, 'right', alpha);
+        n.text(r.loop > 0 ? `LOOP ${r.loop + 1}  LEVEL ${r.level}` : `LEVEL ${r.level}`, cx + s * 3.2, y, size * 0.7, color, 'left', alpha * 0.8);
+      });
+    }
+    n.text(usesTouch(inp) ? 'tap to go back' : inp.tv ? 'OK to go back' : 'Enter to go back', cx, n.h - s * 1.4, s * 0.55, GOLD);
+    n.fade = 1;
+  }
+
   /** The CONTROL page with a keyboard or a joypad: every action, and what it is on. */
   private drawControl() {
     const n = this.g.neon, s = hudSize(n), inp = this.g.input, b = inp.binds, pad = b.device === 'joypad', mouse = inp.mouseOn;
@@ -757,7 +794,7 @@ const RETRO_ARROWS: Record<string, readonly string[]> = {
   '-1,0': ['..#', '.#.', '#..', '.#.', '..#'], '1,0': ['#..', '.#.', '..#', '.#.', '#..'],
 };
 
-function drawArrow(n: Neon, x: number, y: number, dx: number, dy: number, size: number, color: string) {
+export function drawArrow(n: Neon, x: number, y: number, dx: number, dy: number, size: number, color: string) {
   if (n.retro) retroSprite(n, RETRO_ARROWS[`${dx},${dy}`], x, y, color);
   else chevron(n, x, y, dx, dy, size, color, 0.8);
 }
