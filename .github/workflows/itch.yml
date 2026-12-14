@@ -43,6 +43,9 @@ jobs:
           fi
       - run: npm run check
       - run: npx vite build
+        env:
+          # The online scoreboard's address, the same as the Pages build (see "Online scoreboard" in README.md). Unset: no online board.
+          VITE_SCORE_API: ${{ vars.SCORE_API }}
       - name: Install butler
         if: env.BUTLER_API_KEY != ''
         run: |

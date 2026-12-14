@@ -255,7 +255,7 @@ npx wrangler secret put SALT
 npm run deploy
 ```
 
-`SALT` is any long random text: it is mixed into the hash of each sender's address. `deploy` prints the Worker's address, such as `https://the-line-scores.<account>.workers.dev`. Set it as the repository variable `SCORE_API` (Settings → Secrets and variables → Actions → Variables). The next deploy of the site builds it in. Later changes to the server go out with `npm run deploy` from `server/`; a new file in `server/migrations/` needs `npm run migrate` first.
+`SALT` is any long random text: it is mixed into the hash of each sender's address. `deploy` prints the Worker's address, such as `https://the-line-scores.<account>.workers.dev`. Set it as the repository variable `SCORE_API` (Settings → Secrets and variables → Actions → Variables). The next deploy of the site builds it in, and so does the next itch.io release. Later changes to the server go out with `npm run deploy` from `server/`; a new file in `server/migrations/` needs `npm run migrate` first.
 
 **To look at the scores**, or to show a hidden one, use the database's console in the Cloudflare dashboard, or for example:
 
