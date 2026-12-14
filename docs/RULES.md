@@ -431,6 +431,8 @@ The hosted game has an online board of the best players. It runs on a small serv
 
 The game runs in the browser at <https://skepticowl.github.io/the-line/> and installs as an app (PWA), which also lets it play offline.
 
+- **Updates in the installed app.** The app keeps a copy of the whole build and plays from it. Each new version is fetched in the background and shows the next time the app is opened. The files are fetched straight from the server, past the browser's own cache (GitHub Pages lets browsers keep a page for 10 minutes). A copy whose page loads code that isn't in that build is refused: the app keeps the version it has and tries again later. Before this, two deploys a few minutes apart could leave the app stuck on the owl.
+
 - **Saved in the browser:** best score, key bindings, audio choices (mute, style, time signature), Nostalgia mode, the initials last sent and scores waiting to be sent. Only scores sent to the [online scoreboard](#online-scoreboard) are saved online.
 - **Phones:** best held sideways. Held upright, the play area is the same and the view grows taller around it: more sky and two more far lines above and below, the HUD at the top of the screen, the thumb controls at the bottom; nothing changes in play. The screen is not locked sideways, in fullscreen or in the installed app. The corners icon goes fullscreen, except on iPhone. Install from the start screen's install button; on iPhone, from the Share menu.
 - **Old address:** the game used to live at matamadio.github.io/the-line/. That address now forwards here (with the same query, so the TV apps still open in TV mode), and retires the old offline copy of an app installed from it. Best scores and settings saved there stay there: they are kept per address.

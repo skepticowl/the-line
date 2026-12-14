@@ -21,10 +21,12 @@ export function pwa(): Plugin {
         .filter((f) => f.isFile() && f.name !== 'sw.js')
         .map((f) => join(f.parentPath, f.name))
         .sort();
-      const hash = createHash('sha256');
+      const template = readFileSync(TEMPLATE, 'utf8');
+      // The worker's own code counts too, so a change to it is a new version as well.
+      const hash = createHash('sha256').update(template);
       for (const f of files) hash.update(f.slice(dist.length)).update(readFileSync(f));
       const urls = ['./', ...files.map((f) => './' + relative(dist, f).replaceAll('\\', '/'))];
-      const sw = readFileSync(TEMPLATE, 'utf8')
+      const sw = template
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__FILES__', JSON.stringify(urls));
       writeFileSync(join(dist, 'sw.js'), sw);
