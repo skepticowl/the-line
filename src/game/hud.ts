@@ -398,7 +398,9 @@ export function drawHud(g: Game) {
     if (g.mode === 'over') {
       drawFlatlined(n, g.time);
       n.text(`score ${g.score}    best ${g.best}`, cx, n.lineY - n.unit * 50, s);
-      if (g.overT > 0.8) n.text(usesTouch(inp) ? 'tap to continue' : inp.tv ? 'press OK' : 'press any key', cx, n.lineY + s * 3, s * 0.8, COLORS.hud, 'center', 0.55 + 0.45 * Math.sin(g.time * 4));
+      if (g.overT > 0.8 && g.entry) g.entry.draw(n, g.time, inp);
+      // Below what became of the score, when there is one.
+      if (g.overT > 0.8 && (!g.entry || g.entry.finished)) n.text(usesTouch(inp) ? 'tap to continue' : inp.tv ? 'press OK' : 'press any key', cx, n.lineY + s * (g.entry ? 5.4 : 3), s * 0.8, COLORS.hud, 'center', 0.55 + 0.45 * Math.sin(g.time * 4));
     }
   }
   n.fade = 1;

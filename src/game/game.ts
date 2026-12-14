@@ -53,6 +53,8 @@ import { SPARKLE_IN, drawGame, sparkleColor } from './render';
 import { MENU_FOCUS, Menu, pressFor } from './menu';
 import { MORPH_TIME, TitleDust } from './title';
 import { END_WORD, endWordGone, levelWord } from './endWord';
+import { ScoreEntry } from './scoreEntry';
+import { boardOnline } from '../core/scoreboard';
 
 type Mode = 'title' | 'play' | 'over';
 
@@ -217,6 +219,12 @@ export class Game {
   private acc = 0;
   time = 0;
   playTime = 0;
+  /** Seconds of play this game, all loops together: sent with the score. */
+  runTime = 0;
+  /** Started with ?level or ?size: its score doesn't go on the online board. */
+  cheated = false;
+  /** After game over: the initials for the online board, while they are picked and sent. */
+  entry: ScoreEntry | null = null;
   private sineClock = 0;
   private urchinClock = 0;
   /** Seconds of clear line still owed before the next threat, on the early levels. */
@@ -383,6 +391,8 @@ export class Game {
     this.lives = DIFF.lives;
     this.level = DIFF.startLevel;
     this.playTime = 0;
+    this.runTime = 0;
+    this.entry = null;
     this.sineClock = at('sineEvery', this.ramp) - DIFF.sineFirst;
     this.urchinClock = 0;
     this.calm = 0;
@@ -451,6 +461,7 @@ export class Game {
     const W = this.wavell;
     this.setPaused(false);
     this.keepBest();
+    this.entry = null;
     this.mode = 'title';
     this.titleDust = null;
     this.menu.reset();
@@ -627,6 +638,8 @@ export class Game {
     } else if (this.mode === 'play' && this.paused && this.handleCorner()) { /* the buttons had it */ }
     else if (this.menuAsked && this.mode === 'play') this.backToTitle(false);
     else if (this.input.pausePressed && this.mode === 'play') this.setPaused(!this.paused);
+    // The initials for the online board come first: until they are sent or skipped, the keys are theirs.
+    else if (ready && this.entry && !this.entry.finished) this.entry.handle(this.input, this.neon, this.menuAsked || this.input.backPressed);
     // OK pauses, so it isn't "any key" in a game; here it carries on all the same.
     else if (ready && (this.menuAsked || this.input.anyPressed || this.input.confirm)) this.backToTitle(true);
     else if (this.mode === 'title' && this.morphT >= MORPH_TIME) {
@@ -636,6 +649,7 @@ export class Game {
       }
     } else if (!this.paused) this.corner = null;
     this.menuAsked = false;
+    this.entry?.step(dt);
     if (this.paused) { drawGame(this, dt); return; }
     this.titleDust?.update(dt, this.neon, this.time);
     if (this.titleDust?.done) this.titleDust = null;
@@ -776,6 +790,7 @@ export class Game {
     if (this.mode === 'over') { this.overT += dt; this.updateSinepedes(dt); this.updateUrchins(dt); this.updateQuake(dt); this.idleBoss(dt); this.keepApart(); return; }
 
     this.playTime += dt;
+    if (this.mode === 'play') this.runTime += dt;
     if (DIFF.beatOn) this.stepBeat();
     for (const e of W.events.splice(0)) {
       if (e === 'appear') sfx.play('appear');
@@ -2304,6 +2319,9 @@ export class Game {
         this.mode = 'over';
         this.overT = 0;
         this.keepBest();
+        if (boardOnline() && this.score > 0 && !this.cheated && !this.quiet) {
+          this.entry = new ScoreEntry({ score: this.score, level: this.level, loop: this.loop, duration: this.runTime, version: __VERSION__ });
+        }
       }
     }
   }

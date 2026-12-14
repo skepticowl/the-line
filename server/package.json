@@ -1,0 +1,17 @@
+{
+  "name": "the-line-scores",
+  "description": "The Line's online scoreboard: a Cloudflare Worker with a D1 database.",
+  "private": true,
+  "license": "CC-BY-NC-4.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply the-line-scores --local && wrangler dev",
+    "migrate": "wrangler d1 migrations apply the-line-scores --remote",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "wrangler": "4.169.1"
+  }
+}

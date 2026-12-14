@@ -7,6 +7,7 @@ import { Pacing } from './core/pacing';
 import { hoot } from './core/hoot';
 import { audioPrefs } from './core/audioPrefs';
 import { sfx } from './core/sfx';
+import { startScoreboard } from './core/scoreboard';
 
 initApp();
 
@@ -20,6 +21,9 @@ const game = new Game(neon, new Input(canvas));
 // ?size=3 starts every game that many sizes up (at most the biggest), for trying the later levels.
 const startSize = Number(new URLSearchParams(location.search).get('size'));
 if (startSize >= 1) game.startSize = Math.floor(startSize);
+// Either one is a cheat: those games don't go on the online board.
+game.cheated = startAt >= 1 || startSize >= 1;
+startScoreboard();
 game.loadNostalgia();
 game.loadControls();
 
