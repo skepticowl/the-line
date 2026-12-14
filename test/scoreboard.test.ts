@@ -146,9 +146,9 @@ describe('scoreboard client', () => {
   }
   const run = { score: 100, level: 2, loop: 0, duration: 60, version: '1' };
 
-  it('adds SCORES to the menu, after START', async () => {
+  it('adds SCORES to the menu, between CREDITS and FLATTEN', async () => {
     const { menu } = await client(() => new Response('[]'));
-    expect(menu.ENTRIES).toEqual(['START', 'SCORES', 'CONTROL', 'CREDITS', 'FLATTEN']);
+    expect(menu.ENTRIES).toEqual(['START', 'CONTROL', 'CREDITS', 'SCORES', 'FLATTEN']);
   });
 
   it('sends a score and gives back its place', async () => {
