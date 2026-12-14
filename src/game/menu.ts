@@ -29,7 +29,7 @@ const WORD_CENTRE = 0.57, WORD_SCALE = 0.22;
 /** How high the lettering stands, in units of its stroke. */
 const WORD_HEIGHT = 94;
 /** SCORES is only there when the game was built with an online board (VITE_SCORE_API). */
-export const ENTRIES: readonly string[] = ['START', ...(boardOnline() ? ['SCORES'] : []), 'CONTROL', 'CREDITS', 'FLATTEN'];
+export const ENTRIES: readonly string[] = ['START', 'CONTROL', 'CREDITS', ...(boardOnline() ? ['SCORES'] : []), 'FLATTEN'];
 /** How many places the SCORES page shows. */
 export const BOARD_ROWS = 10;
 /** Credits */
