@@ -1,4 +1,4 @@
-// The online scoreboard's Worker. See server/README.md for setting it up.
+// The online scoreboard's Worker. See "Online scoreboard" in README.md for setting it up.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "the-line-scores",
